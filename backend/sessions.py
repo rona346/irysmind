@@ -388,7 +388,13 @@ def record_uploaded_documents(
     meta["documents"] = list(meta.get("documents", [])) + sanitized
     meta["uploaded_document_count"] = len(meta["documents"])
     meta["updated_at"] = _utc_now()
-    _write_metadata_atomic(get_session_dir(meta["session_id"]), meta)
+    if get_settings().storage_backend == "cloud":
+        try:
+            get_storage_backend().save_session(meta["session_id"], meta)
+        except StorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    else:
+        _write_metadata_atomic(get_session_dir(meta["session_id"]), meta)
     return meta
 
 
@@ -403,7 +409,13 @@ def record_research_status(
     if latest_research is not None:
         meta["latest_research"] = latest_research
     meta["updated_at"] = _utc_now()
-    _write_metadata_atomic(get_session_dir(meta["session_id"]), meta)
+    if get_settings().storage_backend == "cloud":
+        try:
+            get_storage_backend().save_session(meta["session_id"], meta)
+        except StorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+    else:
+        _write_metadata_atomic(get_session_dir(meta["session_id"]), meta)
     return meta
 
 

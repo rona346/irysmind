@@ -248,3 +248,44 @@ def test_cloud_mode_research_fetches_docs_and_handles_missing_and_errors(monkeyp
             json={"session_id": "cloud-r1", "question": "Summary?", "mode": "lightweight"},
         )
     assert err.status_code == 503
+
+
+def test_cloud_record_uploaded_documents_and_status_use_save_session(monkeypatch) -> None:
+    from unittest.mock import patch
+    from fastapi import HTTPException
+    from backend.sessions import record_research_status, record_uploaded_documents
+
+    monkeypatch.setenv("IRYSMIND_STORAGE_BACKEND", "cloud")
+
+    mock_store = MagicMock()
+    mock_store.load_session.return_value = {
+        "session_id": "cloud-meta-1",
+        "owner_id": "uid-alice",
+        "documents": [],
+        "uploaded_document_count": 0,
+        "research_status": "idle",
+        "latest_research": None,
+    }
+
+    with patch("backend.sessions.get_storage_backend", return_value=mock_store):
+        updated = record_uploaded_documents(
+            "cloud-meta-1",
+            [{"document_id": "d1", "filename": "a.pdf", "stored_name": "x_a.pdf", "file_type": "pdf", "extracted_text_length": 10, "ingestion_status": "ingested"}],
+        )
+        assert updated["uploaded_document_count"] == 1
+        assert mock_store.save_session.call_count == 1
+        saved_id, saved_meta = mock_store.save_session.call_args.args
+        assert saved_id == "cloud-meta-1"
+        assert saved_meta["documents"][0]["stored_name"] == "x_a.pdf"
+
+        record_research_status("cloud-meta-1", "completed", {"question": "Test?"})
+        assert mock_store.save_session.call_count == 2
+
+        mock_store.save_session.side_effect = StorageError("Firestore unavailable")
+        with pytest.raises(HTTPException) as exc1:
+            record_uploaded_documents("cloud-meta-1", [])
+        assert exc1.value.status_code == 503
+
+        with pytest.raises(HTTPException) as exc2:
+            record_research_status("cloud-meta-1", "failed")
+        assert exc2.value.status_code == 503
