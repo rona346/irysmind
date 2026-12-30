@@ -6,6 +6,7 @@ import {
   Brain,
   CheckCircle2,
   Clock,
+  FileBarChart2,
   FileSearch,
   FileText,
   GitBranch,
@@ -43,11 +44,20 @@ import type {
   SessionResponse,
 } from "./types";
 
-type NavTab = "research" | "documents" | "history";
+type NavTab = "research" | "documents" | "history" | "reports";
 type AgentState = "idle" | "running" | "cancelling" | "cancelled" | "completed" | "failed";
 
 const ACTIVE_SESSION_KEY = "irysmind_active_session_id";
 const SELECTED_RUN_KEY = "irysmind_selected_run_id";
+
+function displayDocName(name: string | null | undefined): string {
+  if (!name) return "unknown";
+  return name.replace(/^[0-9a-f]{32}_/i, "");
+}
+
+function isPlaceholderSummary(text: string): boolean {
+  return text.trim().toLowerCase() === "concise executive summary";
+}
 
 const CATEGORY_META: Record<
   EntryCategory,
@@ -151,6 +161,13 @@ export default function App() {
   const [result, setResult] = useState<ResearchRunResponse | null>(null);
   const [history, setHistory] = useState<SessionRunSummary[]>([]);
   const [savedSessions, setSavedSessions] = useState<SessionListItem[]>([]);
+  const [allReports, setAllReports] = useState<SessionRunSummary[]>([]);
+  const [selectedReport, setSelectedReport] = useState<{
+    meta: SessionRunSummary;
+    data: ResearchRunResponse;
+  } | null>(null);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportsError, setReportsError] = useState<string | null>(null);
 
   const [creating, setCreating] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -164,13 +181,75 @@ export default function App() {
   const restoreStartedRef = useRef(false);
   const historyLoadSeqRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingPrintRef = useRef(false);
+
+  async function refreshAllReports(sessionsInput?: SessionListItem[]) {
+    setReportsLoading(true);
+    setReportsError(null);
+    try {
+      const sessions = sessionsInput ?? (await listSessions());
+      setSavedSessions(sessions);
+      const settled = await Promise.allSettled(
+        sessions.map((s) => listSessionRuns(s.session_id))
+      );
+      const combined: SessionRunSummary[] = [];
+      for (const r of settled) {
+        if (r.status === "fulfilled") {
+          combined.push(...r.value);
+        }
+      }
+      combined.sort((a, b) => b.created_at.localeCompare(a.created_at));
+      setAllReports(combined);
+    } catch (err) {
+      setReportsError(
+        err instanceof Error ? err.message : "Failed to load saved reports."
+      );
+    } finally {
+      setReportsLoading(false);
+    }
+  }
+
+  async function openSavedReport(item: SessionRunSummary, shouldPrint: boolean) {
+    const seq = ++historyLoadSeqRef.current;
+    setError(null);
+    setReportsError(null);
+    try {
+      const loaded = await getSessionRun(item.session_id, item.run_id);
+      if (seq !== historyLoadSeqRef.current) return;
+      window.localStorage.setItem(ACTIVE_SESSION_KEY, item.session_id);
+      window.localStorage.setItem(SELECTED_RUN_KEY, item.run_id);
+      setSelectedReport({ meta: item, data: loaded });
+      if (shouldPrint) {
+        pendingPrintRef.current = true;
+      }
+      setActiveTab("reports");
+    } catch (err) {
+      if (seq !== historyLoadSeqRef.current) return;
+      setReportsError(
+        err instanceof Error ? err.message : "Failed to load saved report."
+      );
+    }
+  }
+
+  useEffect(() => {
+    if (pendingPrintRef.current && activeTab === "reports" && selectedReport) {
+      pendingPrintRef.current = false;
+      const timer = window.setTimeout(() => {
+        window.print();
+      }, 100);
+      return () => window.clearTimeout(timer);
+    }
+  }, [activeTab, selectedReport]);
 
   useEffect(() => {
     if (restoreStartedRef.current) return;
     restoreStartedRef.current = true;
 
     listSessions()
-      .then((sessions) => setSavedSessions(sessions))
+      .then((sessions) => {
+        setSavedSessions(sessions);
+        return refreshAllReports(sessions);
+      })
       .catch(() => {
         // Non-fatal: active session restoration proceeds independently.
       });
@@ -323,7 +402,7 @@ export default function App() {
       ]);
       setSession(refreshed);
       setHistory(runs);
-      listSessions().then(setSavedSessions).catch(() => {});
+      refreshAllReports().catch(() => {});
       setNotice("Swarm research completed.");
     } catch (err) {
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -405,6 +484,12 @@ export default function App() {
               icon: History,
               count: history.length,
             },
+            {
+              id: "reports" as const,
+              label: "Reports",
+              icon: FileBarChart2,
+              count: allReports.length,
+            },
           ].map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -468,6 +553,7 @@ export default function App() {
                 {activeTab === "research" && "Research Workspace"}
                 {activeTab === "documents" && "Source Documents"}
                 {activeTab === "history" && "Research History"}
+                {activeTab === "reports" && "Reports"}
               </h2>
               <p className="text-xs text-slate-300">
                 Stateful multi-agent analysis with provenance &amp; contradiction tracking
@@ -475,7 +561,7 @@ export default function App() {
             </div>
             <div className="flex items-center gap-3">
               <div className="flex gap-1 rounded-lg border border-[#2A3850] bg-slate-900/70 p-1 lg:hidden">
-                {(["research", "documents", "history"] as const).map((t) => (
+                {(["research", "documents", "history", "reports"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setActiveTab(t)}
@@ -518,8 +604,8 @@ export default function App() {
             </div>
           )}
 
-          {/* Swarm Pipeline Visualization */}
-          {(() => {
+          {/* Swarm Pipeline Visualization (New Research only) */}
+          {activeTab === "research" && (() => {
             const isFallback = result?.mode === "deterministic_fallback";
             const isLightweightView =
               researchMode === "lightweight" ||
@@ -898,7 +984,7 @@ export default function App() {
                                     <span>
                                       Source:{" "}
                                       <span className="font-medium text-slate-200">
-                                        {f.source.document ?? "unknown"}
+                                        {displayDocName(f.source.document)}
                                       </span>
                                       {f.source.section ? ` / ${f.source.section}` : ""}
                                       {typeof f.source.page === "number" &&
@@ -1243,6 +1329,452 @@ export default function App() {
               )}
               </section>
             </div>
+          )}
+
+          {activeTab === "reports" && (
+            selectedReport ? (() => {
+              const r = selectedReport.data;
+              const meta = selectedReport.meta;
+              const rawTs = meta.created_at;
+              const formattedDate =
+                rawTs.length >= 15
+                  ? `${rawTs.slice(0, 4)}-${rawTs.slice(4, 6)}-${rawTs.slice(6, 8)} ${rawTs.slice(9, 11)}:${rawTs.slice(11, 13)} UTC`
+                  : rawTs || "Unknown date";
+              const modeLabel =
+                r.mode === "deterministic_fallback"
+                  ? "Deterministic Fallback — Not AI-verified"
+                  : r.mode === "lightweight"
+                    ? "Lightweight Mode"
+                    : "Full Swarm Mode";
+              const reportDeliverable =
+                typeof r.deliverable === "string"
+                  ? r.deliverable
+                  : Object.entries(r.deliverable)
+                      .map(([name, body]) => `### ${name}\n\n${body}`)
+                      .join("\n\n---\n\n");
+              return (
+                <div className="space-y-6">
+                  <div className="print-hidden flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReport(null)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A3850] bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-100 transition hover:bg-slate-700"
+                    >
+                      ← Back to Reports
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-xs font-medium text-white shadow-md shadow-indigo-500/20 transition hover:from-indigo-500 hover:to-violet-500"
+                    >
+                      <Printer className="h-3.5 w-3.5" />
+                      Export PDF
+                    </button>
+                  </div>
+
+                  {/* Report Header */}
+                  <section className="rounded-2xl border border-[#2A3850] bg-[#182235] p-6">
+                    <h2 className="text-xl font-semibold text-white">
+                      IrysMind Research Report
+                    </h2>
+                    <div className="mt-3 grid gap-2 text-xs text-slate-300 sm:grid-cols-2 lg:grid-cols-4">
+                      <p>
+                        <strong className="text-slate-100">Session ID:</strong>{" "}
+                        <span className="font-mono">{r.session_id}</span>
+                      </p>
+                      <p>
+                        <strong className="text-slate-100">Run ID:</strong>{" "}
+                        <span className="font-mono">{meta.run_id}</span>
+                      </p>
+                      <p>
+                        <strong className="text-slate-100">Created:</strong> {formattedDate}
+                      </p>
+                      <p>
+                        <strong className="text-slate-100">Mode:</strong> {modeLabel}
+                      </p>
+                      <p>
+                        <strong className="text-slate-100">Documents:</strong>{" "}
+                        {r.documents_used.length > 0
+                          ? r.documents_used.map((d) => displayDocName(d)).join(", ")
+                          : "None"}
+                      </p>
+                      <p>
+                        <strong className="text-slate-100">Total Tokens:</strong>{" "}
+                        {r.total_tokens_used.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="mt-4 rounded-xl border border-[#2A3850] bg-[#111827] p-4 text-sm text-slate-200">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Research Question
+                      </p>
+                      <p>{r.question}</p>
+                    </div>
+                  </section>
+
+                  {/* KPI Summary */}
+                  <section className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                    {[
+                      ["Verified", r.category_counts.verified_evidence, "text-emerald-300"],
+                      ["Unverified", r.category_counts.unverified_evidence, "text-amber-300"],
+                      ["Analysis", r.category_counts.analysis, "text-sky-300"],
+                      ["Strategy", r.category_counts.strategy, "text-indigo-300"],
+                      ["Gaps", r.category_counts.gap, "text-rose-300"],
+                      ["Disputed", r.category_counts.disputed, "text-orange-300"],
+                      ["Open Signals", r.category_counts.unresolved_signals, "text-pink-300"],
+                    ].map(([label, value, color]) => (
+                      <div
+                        key={label as string}
+                        className="rounded-xl border border-[#2A3850] bg-[#182235] p-3.5"
+                      >
+                        <p className="text-[11px] font-medium text-slate-300">{label}</p>
+                        <p className={`mt-1 text-2xl font-semibold tracking-tight ${color}`}>
+                          {value}
+                        </p>
+                      </div>
+                    ))}
+                  </section>
+
+                  {/* Executive Summary */}
+                  <section className="rounded-2xl border border-[#2A3850] bg-[#182235] p-6">
+                    <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-white">
+                      <Sparkles className="h-4 w-4 text-indigo-400" />
+                      Executive Summary &amp; Final Deliverable
+                    </h3>
+                    <pre className="max-h-none whitespace-pre-wrap rounded-xl border border-[#2A3850] bg-[#111827] p-4 font-sans text-sm leading-relaxed text-slate-200">
+                      {reportDeliverable || "(No deliverable text returned.)"}
+                    </pre>
+                    {isPlaceholderSummary(reportDeliverable) && (
+                      <p className="mt-2 text-xs text-amber-300/90">
+                        Note: This saved run contains a placeholder summary from an earlier prompt version.
+                      </p>
+                    )}
+                  </section>
+
+                  {/* Evidence & Provenance */}
+                  <section className="rounded-2xl border border-[#2A3850] bg-[#182235] p-6">
+                    <h3 className="mb-4 text-sm font-semibold text-white">
+                      Key Findings, Evidence &amp; Source Provenance ({r.findings.length})
+                    </h3>
+                    {r.findings.length === 0 ? (
+                      <p className="text-sm text-slate-300">No entries recorded.</p>
+                    ) : (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        {r.findings.map((f) => {
+                          const cat = CATEGORY_META[f.category] ?? CATEGORY_META.other;
+                          return (
+                            <article
+                              key={f.id}
+                              className={`rounded-xl border border-[#2A3850] border-l-4 ${cat.border} bg-[#111827]/90 p-4`}
+                            >
+                              <div className="mb-2 flex flex-wrap items-center gap-2">
+                                <span className="rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-300">
+                                  {f.id}
+                                </span>
+                                <CategoryBadge finding={f} />
+                                {f.status === "disputed" && (
+                                  <span className="rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 text-[11px] font-medium text-orange-300">
+                                    Disputed
+                                  </span>
+                                )}
+                                <span className="ml-auto text-[11px] text-slate-400">
+                                  {r.mode === "deterministic_fallback"
+                                    ? "Confidence: Not scored"
+                                    : f.confidence === null
+                                      ? "Confidence: N/A"
+                                      : `Model-reported confidence: ${(f.confidence * 100).toFixed(0)}%`}
+                                </span>
+                              </div>
+                              <p className="text-sm leading-relaxed text-slate-200">{f.content}</p>
+                              {f.source && (
+                                <div className="mt-3 space-y-1.5 border-t border-[#2A3850] pt-2 text-[11px] text-slate-300">
+                                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                    <span>
+                                      Source:{" "}
+                                      <span className="font-medium text-slate-200">
+                                        {displayDocName(f.source.document)}
+                                      </span>
+                                      {f.source.section ? ` / ${f.source.section}` : ""}
+                                      {typeof f.source.page === "number" &&
+                                      Number.isInteger(f.source.page) &&
+                                      f.source.page > 0
+                                        ? ` · Page ${f.source.page}`
+                                        : ""}
+                                      {f.source.evidence ? ` — "${f.source.evidence}"` : ""}
+                                    </span>
+                                    {f.source.source_match && (
+                                      <span
+                                        className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                                          f.source.source_match === "matched"
+                                            ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                                            : f.source.source_match === "unmatched"
+                                              ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                                              : "border-slate-600 bg-slate-800/70 text-slate-300"
+                                        }`}
+                                      >
+                                        {f.source.source_match === "matched"
+                                          ? "Quote found in source"
+                                          : f.source.source_match === "unmatched"
+                                            ? "Quote not found in source"
+                                            : "No quote provided"}
+                                      </span>
+                                    )}
+                                  </p>
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* Contradiction Explorer */}
+                  <ContradictionExplorer
+                    findings={r.findings}
+                    contradictingRelationships={r.contradicting_relationships}
+                    unresolvedSignals={r.unresolved_signals}
+                    isFallback={r.mode === "deterministic_fallback"}
+                  />
+
+                  {/* Relationships + Disputed & Unresolved */}
+                  <section className="grid gap-5 lg:grid-cols-2">
+                    <div className="rounded-2xl border border-[#2A3850] bg-[#182235] p-5">
+                      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
+                        <GitBranch className="h-4 w-4 text-indigo-400" />
+                        Supporting &amp; Contradicting Relationships
+                      </h3>
+                      <div className="space-y-4">
+                        <div>
+                          <p className="mb-2 text-xs font-medium text-emerald-300">
+                            Supporting ({r.supporting_relationships.length})
+                          </p>
+                          {r.supporting_relationships.length === 0 ? (
+                            <p className="text-xs text-slate-400">None recorded.</p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {r.supporting_relationships.map((rel, i) => (
+                                <li
+                                  key={i}
+                                  className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 font-mono text-xs text-emerald-200"
+                                >
+                                  <span>{rel.from_entry_id}</span>
+                                  <ArrowRight className="h-3.5 w-3.5 text-emerald-400" />
+                                  <span className="font-sans text-[11px] text-emerald-300/80">
+                                    supports
+                                  </span>
+                                  <ArrowRight className="h-3.5 w-3.5 text-emerald-400" />
+                                  <span>{rel.to_entry_id}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div>
+                          <p className="mb-2 text-xs font-medium text-rose-300">
+                            Contradicting ({r.contradicting_relationships.length})
+                          </p>
+                          {r.contradicting_relationships.length === 0 ? (
+                            <p className="text-xs text-slate-400">None recorded.</p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {r.contradicting_relationships.map((rel, i) => (
+                                <li
+                                  key={i}
+                                  className="flex items-center gap-2 rounded-lg border border-rose-500/25 bg-rose-500/5 px-3 py-2 font-mono text-xs text-rose-200"
+                                >
+                                  <span>{rel.from_entry_id}</span>
+                                  <ArrowRight className="h-3.5 w-3.5 text-rose-400" />
+                                  <span className="font-sans text-[11px] text-rose-300/80">
+                                    contradicts
+                                  </span>
+                                  <ArrowRight className="h-3.5 w-3.5 text-rose-400" />
+                                  <span>{rel.to_entry_id}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-2xl border border-[#2A3850] bg-[#182235] p-5">
+                      <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-white">
+                        <AlertTriangle className="h-4 w-4 text-amber-400" />
+                        Disputed Entries &amp; Unresolved Issues
+                      </h3>
+                      <div className="space-y-4">
+                        <div>
+                          <p className="mb-2 text-xs font-medium text-orange-300">
+                            Disputed Entries ({r.disputed_entries.length})
+                          </p>
+                          {r.disputed_entries.length === 0 ? (
+                            <p className="text-xs text-slate-400">None.</p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {r.disputed_entries.map((d) => (
+                                <li
+                                  key={d.id}
+                                  className="rounded-lg border border-orange-500/25 bg-orange-500/5 px-3 py-2 text-xs text-slate-200"
+                                >
+                                  <span className="mr-1.5 font-mono text-orange-300">{d.id}:</span>
+                                  {d.content}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                        <div>
+                          <p className="mb-2 text-xs font-medium text-pink-300">
+                            Unresolved Signals ({r.unresolved_signals.length})
+                          </p>
+                          {r.unresolved_signals.length === 0 ? (
+                            <p className="text-xs text-slate-400">None.</p>
+                          ) : (
+                            <ul className="space-y-2">
+                              {r.unresolved_signals.map((s) => (
+                                <li
+                                  key={s.id}
+                                  className="rounded-lg border border-pink-500/25 bg-pink-500/5 px-3 py-2 text-xs text-slate-200"
+                                >
+                                  <span className="mr-1.5 font-mono text-pink-300">
+                                    [{s.priority}] {s.id}:
+                                  </span>
+                                  {s.content}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </div>
+              );
+            })() : (
+              <div className="space-y-5">
+                {/* Summary Cards */}
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <div className="rounded-2xl border border-[#2A3850] bg-[#182235] p-5">
+                    <p className="text-xs font-medium text-slate-300">Total Reports</p>
+                    <p className="mt-1 text-3xl font-semibold text-white">{allReports.length}</p>
+                  </div>
+                  <div className="rounded-2xl border border-[#2A3850] bg-[#182235] p-5">
+                    <p className="text-xs font-medium text-slate-300">Total Sessions</p>
+                    <p className="mt-1 text-3xl font-semibold text-indigo-300">
+                      {savedSessions.length}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-[#2A3850] bg-[#182235] p-5">
+                    <p className="text-xs font-medium text-slate-300">Saved Runs</p>
+                    <p className="mt-1 text-3xl font-semibold text-emerald-300">
+                      {allReports.length}
+                    </p>
+                  </div>
+                </section>
+
+                <section className="rounded-2xl border border-[#2A3850] bg-[#182235] p-6">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">
+                        Saved Research Reports ({allReports.length})
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-300">
+                        All completed research runs across saved sessions, newest first
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => refreshAllReports()}
+                      disabled={reportsLoading}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A3850] bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      {reportsLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Refresh
+                    </button>
+                  </div>
+
+                  {reportsError && (
+                    <div className="mb-4 flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                      <span>{reportsError}</span>
+                    </div>
+                  )}
+
+                  {reportsLoading && allReports.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-300">
+                      <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+                      Loading saved reports…
+                    </div>
+                  ) : allReports.length === 0 ? (
+                    <p className="text-sm text-slate-300">
+                      No saved research reports found across sessions yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {allReports.map((item) => {
+                        const rawTs = item.created_at;
+                        const formattedDate =
+                          rawTs.length >= 15
+                            ? `${rawTs.slice(0, 4)}-${rawTs.slice(4, 6)}-${rawTs.slice(6, 8)} ${rawTs.slice(9, 11)}:${rawTs.slice(11, 13)} UTC`
+                            : rawTs || "Unknown date";
+                        const modeLabel =
+                          item.mode === "deterministic_fallback"
+                            ? "Fallback"
+                            : item.mode === "lightweight"
+                              ? "Lightweight"
+                              : "Full Swarm";
+                        return (
+                          <article
+                            key={`${item.session_id}-${item.run_id}`}
+                            className="flex flex-col gap-3 rounded-xl border border-[#2A3850] bg-[#111827] p-4 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <p className="truncate text-sm font-medium text-white">
+                                {item.question || "(Untitled research run)"}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                                <span>{formattedDate}</span>
+                                <span className="text-slate-500">·</span>
+                                <span className="font-mono">
+                                  Session {item.session_id.slice(0, 8)}…
+                                </span>
+                                <span className="text-slate-500">·</span>
+                                <span className="font-mono">
+                                  Run {item.run_id.slice(0, 12)}…
+                                </span>
+                                <span className="rounded-full border border-[#2A3850] bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200">
+                                  {modeLabel}
+                                </span>
+                                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] capitalize text-emerald-300">
+                                  {item.status}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openSavedReport(item, false)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs font-medium text-indigo-200 transition hover:bg-indigo-500/25"
+                              >
+                                Open Report
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openSavedReport(item, true)}
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A3850] bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 transition hover:bg-slate-700"
+                              >
+                                <Printer className="h-3.5 w-3.5" />
+                                Export PDF
+                              </button>
+                            </div>
+                          </article>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              </div>
+            )
           )}
         </main>
       </div>

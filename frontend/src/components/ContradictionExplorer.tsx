@@ -18,6 +18,11 @@ interface ContradictionExplorerProps {
   isFallback?: boolean;
 }
 
+function displayDocName(name: string | null | undefined): string {
+  if (!name) return "Not specified";
+  return name.replace(/^[0-9a-f]{32}_/i, "");
+}
+
 function ClaimCard({
   label,
   entryId,
@@ -111,7 +116,7 @@ function ClaimCard({
               <span>
                 <span className="text-slate-400">Document:</span>{" "}
                 <span className="font-medium text-slate-100">
-                  {entry.source.document ?? "Not specified"}
+                  {displayDocName(entry.source.document)}
                 </span>
                 {entry.source.section && (
                   <>

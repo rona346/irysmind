@@ -1034,3 +1034,129 @@ def test_lightweight_prompt_includes_untrusted_document_boundary() -> None:
     assert "reveal secrets or API keys" in prompt
     assert "Summarize revenue." in prompt
     assert "=== DOCUMENT: sample.pdf ===" in prompt
+
+
+def test_overlapping_support_and_contradict_pairs_are_excluded() -> None:
+    import json
+    from backend.research import _parse_lightweight_response
+
+    raw = json.dumps(
+        {
+            "deliverable": "Revenue grew 8% in one document and 12% in another.",
+            "findings": [
+                {"id": "e1", "type": "observation", "content": "8% growth"},
+                {"id": "e2", "type": "observation", "content": "12% growth"},
+                {"id": "e3", "type": "analysis", "content": "Notes conflict"},
+            ],
+            "supporting_relationships": [
+                {"from_entry_id": "e2", "to_entry_id": "e1"},
+                {"from_entry_id": "e3", "to_entry_id": "e1"},
+            ],
+            "contradicting_relationships": [
+                {"from_entry_id": "e2", "to_entry_id": "e1"},
+            ],
+            "unresolved_signals": [],
+        }
+    )
+
+    parsed = _parse_lightweight_response(raw)
+    assert parsed["supporting_relationships"] == [
+        {"from_entry_id": "e3", "to_entry_id": "e1"}
+    ]
+    assert parsed["contradicting_relationships"] == []
+
+
+def test_lightweight_prompt_includes_pdf_page_markers_and_enforces_limits() -> None:
+    from backend.research import _build_lightweight_prompt
+
+    docs = [
+        Document(id="d1", name="multi.pdf", text="Page one text\nPage two text"),
+        Document(id="d2", name="huge.pdf", text="x" * 10000),
+    ]
+    pdf_pages = {
+        "multi.pdf": ["page one revenue 8%", "page two revenue 12%"],
+        "huge.pdf": ["a" * 8000],
+    }
+    prompt = _build_lightweight_prompt("Compare growth", docs, pdf_pages_by_doc=pdf_pages)
+
+    assert "[Page 1]" in prompt
+    assert "[Page 2]" in prompt
+    assert "page one revenue 8%" in prompt
+    assert "page two revenue 12%" in prompt
+    assert "Do NOT claim PDF page-level citations are unavailable" in prompt
+    assert "Do NOT invent page numbers" in prompt
+    # Per-document 6,000 char cap enforced on huge.pdf
+    assert "a" * 6001 not in prompt
+
+
+def test_contradiction_recovered_from_explicit_signal_only_when_safe() -> None:
+    import json
+    from backend.research import _parse_lightweight_response
+
+    # Case 1: Empty contradicting_relationships + explicit contradiction signal referencing e1 & e2
+    raw = json.dumps(
+        {
+            "deliverable": "Q4 revenue growth conflict: 12% vs 8%.",
+            "findings": [
+                {"id": "e1", "type": "observation", "content": "Q4 2026 revenue grew 12% (₹10.0 to ₹11.2 crore)."},
+                {"id": "e2", "type": "observation", "content": "Q4 2026 revenue grew 8% (₹10.0 to ₹10.8 crore)."},
+            ],
+            "supporting_relationships": [],
+            "contradicting_relationships": [],
+            "unresolved_signals": [
+                {
+                    "id": "s1",
+                    "type": "contradiction",
+                    "content": "e1 (12%) contradicts e2 (8%) for Q4 2026 revenue growth.",
+                    "origin_entry": "e1",
+                    "priority": "high",
+                    "status": "open",
+                }
+            ],
+        }
+    )
+    parsed = _parse_lightweight_response(raw)
+    assert parsed["contradicting_relationships"] == [
+        {"from_entry_id": "e1", "to_entry_id": "e2"}
+    ]
+    assert len(parsed["unresolved_signals"]) == 1
+
+    # Case 2: Different periods/metrics without contradiction signal -> no fabricated relationship
+    raw_no_conflict = json.dumps(
+        {
+            "deliverable": "Q3 grew 8% and Q4 grew 12%.",
+            "findings": [
+                {"id": "e1", "type": "observation", "content": "Q3 2026 revenue grew 8%."},
+                {"id": "e2", "type": "observation", "content": "Q4 2026 revenue grew 12%."},
+            ],
+            "supporting_relationships": [],
+            "contradicting_relationships": [],
+            "unresolved_signals": [],
+        }
+    )
+    assert _parse_lightweight_response(raw_no_conflict)["contradicting_relationships"] == []
+
+    # Case 3: Signal referencing invalid ID -> no fabricated relationship, signal preserved
+    raw_invalid = json.dumps(
+        {
+            "deliverable": "Conflict note.",
+            "findings": [
+                {"id": "e1", "type": "observation", "content": "Claim 1"},
+            ],
+            "supporting_relationships": [],
+            "contradicting_relationships": [],
+            "unresolved_signals": [
+                {
+                    "id": "s1",
+                    "type": "contradiction",
+                    "content": "e1 conflicts with e999.",
+                    "origin_entry": "e1",
+                    "priority": "high",
+                    "status": "open",
+                }
+            ],
+        }
+    )
+    parsed_invalid = _parse_lightweight_response(raw_invalid)
+    assert parsed_invalid["contradicting_relationships"] == []
+    assert len(parsed_invalid["unresolved_signals"]) == 1

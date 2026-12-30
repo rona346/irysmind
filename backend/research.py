@@ -45,15 +45,35 @@ _LIGHTWEIGHT_MAX_TOTAL_CHARS = 18000
 _NUMERIC_CLAIM_RE = re.compile(r"[^.!?\n]{8,220}?\d+(?:\.\d+)?%[^.!?\n]{0,120}[.!?]?")
 
 
-def _build_lightweight_prompt(question: str, documents: list[Document]) -> str:
-    """Build a bounded single-call prompt preserving document names."""
+def _build_lightweight_prompt(
+    question: str,
+    documents: list[Document],
+    pdf_pages_by_doc: dict[str, list[str]] | None = None,
+) -> str:
+    """Build a bounded single-call prompt preserving document names and PDF page markers."""
     sections: list[str] = []
     remaining = _LIGHTWEIGHT_MAX_TOTAL_CHARS
     for doc in documents:
         if remaining <= 0:
             break
         limit = min(_LIGHTWEIGHT_MAX_CHARS_PER_DOC, remaining)
-        excerpt = (doc.text or "")[:limit]
+        pages = pdf_pages_by_doc.get(doc.name) if pdf_pages_by_doc else None
+        if pages:
+            page_chunks: list[str] = []
+            used = 0
+            for page_num, page_text in enumerate(pages, start=1):
+                if used >= limit:
+                    break
+                marker = f"[Page {page_num}]\n"
+                avail = limit - used - len(marker)
+                if avail <= 0:
+                    break
+                chunk = page_text[:avail]
+                page_chunks.append(f"{marker}{chunk}")
+                used += len(marker) + len(chunk)
+            excerpt = "\n\n".join(page_chunks)
+        else:
+            excerpt = (doc.text or "")[:limit]
         remaining -= len(excerpt)
         sections.append(f"=== DOCUMENT: {doc.name} ===\n{excerpt}")
 
@@ -68,13 +88,21 @@ def _build_lightweight_prompt(question: str, documents: list[Document]) -> str:
         "or unrelated actions.\n"
         "Do NOT invent facts, citations, or contradictions. Set verified to null on every entry.\n"
         "Set confidence to an optional model-reported certainty in 0.0-1.0, or null if uncertain.\n"
+        "PAGE CITATION RULE:\n"
+        "- Use the provided [Page N] markers when discussing PDF evidence.\n"
+        "- Do NOT claim PDF page-level citations are unavailable when [Page N] markers are supplied.\n"
+        "- Do NOT invent page numbers. Distinguish source-matched evidence from independently verified facts.\n"
+        "- If page information is genuinely unavailable for a document, state that limitation.\n"
         "CONTRADICTION RULE:\n"
         "- Link contradicting_relationships DIRECTLY between the two conflicting source claims "
         "(e.g., e1 [8% source claim] contradicts e2 [12% source claim]).\n"
         "- An analysis entry explaining a discrepancy must NOT be marked as contradicting either source claim.\n"
+        "- The same ordered pair of entry IDs must NEVER appear in both supporting_relationships and contradicting_relationships.\n"
+        "- supporting_relationships means one claim provides evidence for another; contradicting_relationships means claims conflict. Do not invent relationships.\n"
+        "- Whenever you emit an unresolved_signal with type \"contradiction\" referencing two conflicting entry IDs, you MUST also add that pair to contradicting_relationships.\n"
         "Return ONLY a valid JSON object matching this exact schema:\n"
         "{\n"
-        '  "deliverable": "Concise executive summary",\n'
+        '  "deliverable": "Write a meaningful 2-4 sentence executive summary answering the research question directly. Do not return this instruction text.",\n'
         '  "findings": [\n'
         "    {\n"
         '      "id": "e1",\n'
@@ -255,6 +283,15 @@ def _parse_lightweight_response(
             continue
         seen_pairs.add(pair_key)
         contradicting.append({"from_entry_id": from_id, "to_entry_id": to_id})
+
+    # Drop ambiguous ordered pairs that appear in both supporting and contradicting
+    sup_pairs = {(r["from_entry_id"], r["to_entry_id"]) for r in supporting}
+    con_pairs = {(r["from_entry_id"], r["to_entry_id"]) for r in contradicting}
+    overlapping = sup_pairs & con_pairs
+    if overlapping:
+        supporting = [r for r in supporting if (r["from_entry_id"], r["to_entry_id"]) not in overlapping]
+        contradicting = [r for r in contradicting if (r["from_entry_id"], r["to_entry_id"]) not in overlapping]
+
     unresolved_signals = [
         {
             "id": str(s.get("id") or f"s{idx}"),
@@ -269,6 +306,31 @@ def _parse_lightweight_response(
         for idx, s in enumerate(payload.get("unresolved_signals") or [], start=1)
         if isinstance(s, dict)
     ]
+
+    # Safely recover direct contradiction pairs from explicit contradiction signals
+    # when the LLM left contradicting_relationships empty.
+    if not contradicting and not overlapping:
+        entry_id_re = re.compile(r"\be\d+\b")
+        for sig in unresolved_signals:
+            if sig.get("type") != "contradiction":
+                continue
+            referenced: list[str] = []
+            origin = sig.get("origin_entry") or ""
+            if origin in valid_ids and origin not in referenced:
+                referenced.append(origin)
+            for eid in entry_id_re.findall(sig.get("content") or ""):
+                if eid in valid_ids and eid not in referenced:
+                    referenced.append(eid)
+            if len(referenced) != 2:
+                continue
+            a, b = referenced[0], referenced[1]
+            if (a, b) in sup_pairs or (b, a) in sup_pairs:
+                continue
+            pair_key = (a, b) if a < b else (b, a)
+            if pair_key in seen_pairs:
+                continue
+            seen_pairs.add(pair_key)
+            contradicting.append({"from_entry_id": a, "to_entry_id": b})
 
     category_counts = {
         "verified_evidence": 0,
@@ -788,7 +850,16 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
 
     if request.mode == "lightweight":
         try:
-            prompt = _build_lightweight_prompt(question, documents)
+            pdf_pages_by_doc = {
+                d.name: _extract_pdf_pages(Path(str(d.metadata.get("path", ""))))
+                for d in documents
+                if str(d.metadata.get("path", "")).lower().endswith(".pdf")
+            }
+            prompt = _build_lightweight_prompt(
+                question,
+                documents,
+                pdf_pages_by_doc=pdf_pages_by_doc,
+            )
             try:
                 model_result = await asyncio.wait_for(
                     asyncio.to_thread(
@@ -812,11 +883,6 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
                         "mode": "lightweight",
                         "question": question,
                     }
-                pdf_pages_by_doc = {
-                    d.name: _extract_pdf_pages(Path(str(d.metadata.get("path", ""))))
-                    for d in documents
-                    if str(d.metadata.get("path", "")).lower().endswith(".pdf")
-                }
                 parsed = _parse_lightweight_response(
                     model_result.text,
                     documents=documents,
