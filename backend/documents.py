@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
-from backend.auth import require_api_token
+from backend.auth import AuthenticatedUser, require_api_token, require_auth
 from backend.config import get_settings
 from backend.rate_limit import rate_limit_documents_upload
 from backend.sessions import (
@@ -15,6 +16,7 @@ from backend.sessions import (
     get_session_dir,
     record_uploaded_documents,
 )
+from backend.storage import StorageError, get_storage_backend
 from src.ingestion import ingest_file
 
 router = APIRouter(
@@ -54,18 +56,31 @@ def _safe_filename(original_name: str, ext: str) -> str:
     return f"{uuid.uuid4().hex}_{safe_stem[:80]}{ext}"
 
 
+def _run_ingest(stored_path: Path) -> tuple[str | None, int, str, str | None]:
+    try:
+        doc = ingest_file(stored_path)
+        text = doc.text or ""
+        if text.startswith("(error reading ") and text.endswith(")"):
+            return doc.id, 0, "failed", text
+        return doc.id, len(text), "ingested", None
+    except Exception as exc:
+        return None, 0, "failed", str(exc)
+
+
 @router.post("/upload", dependencies=[Depends(rate_limit_documents_upload)])
 async def upload_documents(
     files: list[UploadFile] = File(...),
     session_id: str | None = Form(default=None),
+    user: AuthenticatedUser = Depends(require_auth),
 ) -> dict[str, Any]:
     """Upload and ingest one or more PDF, DOCX, or XLSX documents."""
     settings = get_settings()
     if not files:
         raise HTTPException(status_code=400, detail="No files provided.")
 
-    session_meta = ensure_session(session_id)
+    session_meta = ensure_session(session_id, user=user)
     resolved_session_id = session_meta["session_id"]
+    owner_id = user.uid if user.auth_mode == "firebase" else session_meta.get("owner_id")
     max_bytes = settings.max_upload_bytes
 
     # Validate extensions before writing any files to disk.
@@ -100,32 +115,32 @@ async def upload_documents(
         _validate_file_signature(content, ext, original_name)
 
         stored_name = _safe_filename(original_name, ext)
-        stored_path = session_dir / stored_name
-        stored_path.write_bytes(content)
-
-        document_id: str | None = None
-        extracted_text_length = 0
-        ingestion_status = "ingested"
-        error: str | None = None
-
-        try:
-            doc = ingest_file(stored_path)
-            document_id = doc.id
-            text = doc.text or ""
-            if text.startswith("(error reading ") and text.endswith(")"):
-                ingestion_status = "failed"
-                error = text
-                extracted_text_length = 0
-            else:
-                extracted_text_length = len(text)
-        except Exception as exc:
-            ingestion_status = "failed"
-            error = str(exc)
+        if settings.storage_backend == "cloud":
+            try:
+                get_storage_backend().save_document(
+                    resolved_session_id,
+                    stored_name,
+                    content,
+                    owner_id=owner_id,
+                )
+            except StorageError as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                tmp_path = Path(tmp_dir) / stored_name
+                tmp_path.write_bytes(content)
+                stored_path = tmp_path
+                document_id, extracted_text_length, ingestion_status, error = _run_ingest(stored_path)
+        else:
+            stored_path = session_dir / stored_name
+            stored_path.write_bytes(content)
+            document_id, extracted_text_length, ingestion_status, error = _run_ingest(stored_path)
 
         entry: dict[str, Any] = {
             "session_id": resolved_session_id,
+            "owner_id": owner_id,
             "document_id": document_id,
             "filename": original_name,
+            "stored_name": stored_name,
             "file_type": ext.lstrip("."),
             "extracted_text_length": extracted_text_length,
             "ingestion_status": ingestion_status,

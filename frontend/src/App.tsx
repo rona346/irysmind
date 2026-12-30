@@ -13,6 +13,7 @@ import {
   History,
   Layers,
   Loader2,
+  LogOut,
   Plus,
   Printer,
   Search,
@@ -31,11 +32,21 @@ import {
   listSessionRuns,
   listSessions,
   runResearch,
+  setAuthTokenProvider,
+  setUnauthorizedHandler,
   uploadDocuments,
   type SessionListItem,
   type SessionRunSummary,
 } from "./api";
+import type { User } from "firebase/auth";
+import AuthGate from "./components/AuthGate";
 import ContradictionExplorer from "./components/ContradictionExplorer";
+import {
+  getFirebaseIdToken,
+  isFirebaseConfigured,
+  logoutFirebase,
+  subscribeAuthState,
+} from "./firebase";
 import type {
   DocumentUploadItem,
   EntryCategory,
@@ -152,6 +163,9 @@ function CategoryBadge({ finding }: { finding: ResearchFinding }) {
 }
 
 export default function App() {
+  const firebaseEnabled = isFirebaseConfigured();
+  const [authLoading, setAuthLoading] = useState(firebaseEnabled);
+  const [authUser, setAuthUser] = useState<User | null>(null);
   const [activeTab, setActiveTab] = useState<NavTab>("research");
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [uploads, setUploads] = useState<DocumentUploadItem[]>([]);
@@ -242,6 +256,47 @@ export default function App() {
   }, [activeTab, selectedReport]);
 
   useEffect(() => {
+    if (!firebaseEnabled) {
+      setAuthTokenProvider(null);
+      setUnauthorizedHandler(null);
+      setAuthLoading(false);
+      return;
+    }
+    setAuthTokenProvider(getFirebaseIdToken);
+    setUnauthorizedHandler(() => {
+      logoutFirebase().catch(() => {});
+    });
+    const unsubscribe = subscribeAuthState((user) => {
+      setAuthUser((prev) => {
+        if (prev && (!user || prev.uid !== user.uid)) {
+          window.localStorage.removeItem(ACTIVE_SESSION_KEY);
+          window.localStorage.removeItem(SELECTED_RUN_KEY);
+          restoreStartedRef.current = false;
+          setSession(null);
+          setUploads([]);
+          setSelectedFiles([]);
+          setQuestion("");
+          setResult(null);
+          setHistory([]);
+          setSavedSessions([]);
+          setAllReports([]);
+          setSelectedReport(null);
+          setError(null);
+          setNotice(null);
+        }
+        return user;
+      });
+      setAuthLoading(false);
+    });
+    return () => {
+      unsubscribe();
+      setAuthTokenProvider(null);
+      setUnauthorizedHandler(null);
+    };
+  }, [firebaseEnabled]);
+
+  useEffect(() => {
+    if (firebaseEnabled && (authLoading || !authUser)) return;
     if (restoreStartedRef.current) return;
     restoreStartedRef.current = true;
 
@@ -301,7 +356,7 @@ export default function App() {
       .finally(() => {
         setRestoring(false);
       });
-  }, []);
+  }, [firebaseEnabled, authLoading, authUser]);
 
   const swarmState: AgentState = cancelling
     ? "cancelling"
@@ -451,6 +506,21 @@ export default function App() {
           ? "running"
           : "idle";
 
+  if (firebaseEnabled && authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#111827] text-slate-200">
+        <div className="flex items-center gap-2.5 text-sm">
+          <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
+          <span>Checking authentication…</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (firebaseEnabled && !authUser) {
+    return <AuthGate />;
+  }
+
   return (
     <div className="flex min-h-screen bg-[#111827] text-slate-100">
       {/* Sidebar */}
@@ -541,6 +611,23 @@ export default function App() {
               New Session
             </button>
           </div>
+          {authUser && (
+            <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-[#2A3850] bg-slate-900/60 px-3 py-2">
+              <span className="truncate text-[11px] text-slate-300" title={authUser.email ?? authUser.uid}>
+                {authUser.email ?? authUser.uid}
+              </span>
+              <button
+                onClick={() => {
+                  logoutFirebase().catch(() => {});
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#2A3850] px-2 py-1 text-[11px] font-medium text-slate-200 transition hover:bg-slate-800"
+                title="Sign out"
+              >
+                <LogOut className="h-3 w-3" />
+                Sign Out
+              </button>
+            </div>
+          )}
         </div>
       </aside>
 

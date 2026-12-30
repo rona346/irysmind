@@ -103,7 +103,9 @@ SWARM_MIN_ITERATIONS=1
 SWARM_TOKEN_BUDGET=100000
 IRYSMIND_RESEARCH_TIMEOUT_S=180
 
-# Optional backend security settings
+# Optional backend authentication & security settings
+# IRYSMIND_AUTH_MODE=disabled        # disabled | firebase (disabled is rejected in production)
+# IRYSMIND_FIREBASE_PROJECT_ID=<your-firebase-project-id>
 # IRYSMIND_API_TOKEN=<random-secret-token>
 # IRYSMIND_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 # IRYSMIND_RATE_LIMIT_SESSIONS=20
@@ -147,12 +149,43 @@ Sample synthetic Unicode PDFs for testing `₹` currency rendering, contradictio
 
 ## Security & Known Limitations
 
-- **Single-tenant Bearer auth:** When `IRYSMIND_API_TOKEN` is unset, `/api/v1/*` routes allow unauthenticated localhost access for development. Set `IRYSMIND_API_TOKEN` before exposing the API beyond `127.0.0.1`. Multi-user accounts and per-user session ownership are **not** implemented.
+- **Authentication (Phase 2A Foundation):**
+  - When `IRYSMIND_AUTH_MODE=disabled` (default for local development), `/api/v1/*` routes allow unauthenticated localhost access (or require `IRYSMIND_API_TOKEN` if set). In `production`, `disabled` mode is rejected with HTTP `503`.
+  - When `IRYSMIND_AUTH_MODE=firebase`, the backend verifies Firebase ID tokens via `firebase-admin` using Application Default Credentials (ADC) with `check_revoked=True` and never falls back to `IRYSMIND_API_TOKEN`. Configure `IRYSMIND_FIREBASE_PROJECT_ID` on the backend and public `VITE_FIREBASE_*` variables in `frontend/.env` (see `frontend/.env.example`).
+  - Per-user resource ownership (`owner_id` isolation across sessions, documents, results, runs, and cancellation) is implemented in `firebase` mode (Phase 2B/2C). Ownerless legacy records fail closed with HTTP `404`.
 - **In-memory rate limiting:** Default limits (`20` sessions, `15` uploads, `6` research runs per `60s` per IP) are per-process. Use a reverse proxy or Redis for multi-worker deployments.
 - **Cooperative cancellation:** Python cannot forcibly terminate an active thread started by `asyncio.to_thread()`; pressing **Stop Research** sets a cooperative flag so cancelled runs stop at the next safe checkpoint and never overwrite saved results.
 - **Source quote matching vs. verification:** `Quote found in source` confirms textual presence only — it does not prove factual or semantic truth.
 - **Full Swarm on free tiers:** Full Swarm Mode executes many sequential LLM calls and may hit free-tier rate limits or timeouts; use **Lightweight Mode** for low-cost demos.
 - **Prompt injection:** Lightweight Mode labels uploaded document text as untrusted data, which reduces risk at the prompt layer but does not completely eliminate prompt injection.
+
+---
+
+## Firebase & Google Cloud Deployment Checklist (Phase 3)
+
+IrysMind includes a multi-stage [Dockerfile](Dockerfile) and [.dockerignore](.dockerignore) prepared for Cloud Run. No cloud resources have been created yet; complete these steps manually when ready to deploy:
+
+1. **Firebase Project & Auth Providers:**
+   - Enable **Email/Password** and **Google** sign-in in Firebase Authentication.
+   - Add your deployed frontend domain to **Authorized domains**.
+   - Supply public `VITE_FIREBASE_*` values as frontend build-args (never backend secrets).
+2. **Private GCS Bucket & Firestore Database:**
+   - Create a private Cloud Storage bucket (uniform bucket-level access, public access prevention enforced).
+   - Objects are stored privately under `users/<owner_id>/sessions/<session_id>/documents/<stored_name>`.
+   - Create a Firestore database in Native mode (`IRYSMIND_FIRESTORE_COLLECTION`, default `irysmind_sessions`).
+3. **Cloud Run Service Identity & Least-Privilege IAM (use ADC, no JSON keys):**
+   - `roles/storage.objectUser` scoped to the private GCS bucket.
+   - `roles/datastore.user` for Firestore session/run/result persistence.
+   - `roles/firebaseauth.viewer` for verifying Firebase ID tokens via ADC.
+4. **Required Cloud Run Environment Variables & Secrets:**
+   - `IRYSMIND_ENV=production`
+   - `IRYSMIND_AUTH_MODE=firebase`
+   - `IRYSMIND_FIREBASE_PROJECT_ID=<project-id>`
+   - `IRYSMIND_STORAGE_BACKEND=cloud`
+   - `IRYSMIND_GCS_BUCKET=<private-bucket-name>`
+   - `IRYSMIND_GCP_PROJECT=<gcp-project-id>`
+   - `IRYSMIND_CORS_ORIGINS=https://<your-frontend-origin>`
+   - LLM provider API key(s) via Secret Manager (never baked into the image).
 
 ---
 

@@ -62,6 +62,8 @@ class Settings:
     upload_dir: str = os.getenv("IRYSMIND_UPLOAD_DIR", "data/uploads")
     max_upload_bytes: int = int(os.getenv("IRYSMIND_MAX_UPLOAD_BYTES", str(15 * 1024 * 1024)))
     api_token: str = os.getenv("IRYSMIND_API_TOKEN", "")
+    auth_mode: str = "disabled"
+    firebase_project_id: str = ""
     rate_limit_sessions_per_window: int = 20
     rate_limit_uploads_per_window: int = 15
     rate_limit_research_per_window: int = 6
@@ -70,6 +72,10 @@ class Settings:
         "http://localhost:5173",
         "http://127.0.0.1:5173",
     )
+    storage_backend: str = "local"
+    gcs_bucket: str = ""
+    gcp_project: str = ""
+    firestore_collection: str = "irysmind_sessions"
 
 
 def get_settings() -> Settings:
@@ -83,6 +89,8 @@ def get_settings() -> Settings:
         upload_dir=os.getenv("IRYSMIND_UPLOAD_DIR", "data/uploads"),
         max_upload_bytes=int(os.getenv("IRYSMIND_MAX_UPLOAD_BYTES", str(15 * 1024 * 1024))),
         api_token=os.getenv("IRYSMIND_API_TOKEN", "").strip(),
+        auth_mode=os.getenv("IRYSMIND_AUTH_MODE", "disabled").strip().lower() or "disabled",
+        firebase_project_id=os.getenv("IRYSMIND_FIREBASE_PROJECT_ID", "").strip(),
         rate_limit_sessions_per_window=_positive_int("IRYSMIND_RATE_LIMIT_SESSIONS", 20),
         rate_limit_uploads_per_window=_positive_int("IRYSMIND_RATE_LIMIT_UPLOADS", 15),
         rate_limit_research_per_window=_positive_int("IRYSMIND_RATE_LIMIT_RESEARCH", 6),
@@ -90,4 +98,9 @@ def get_settings() -> Settings:
         cors_origins=_parse_cors_origins(
             os.getenv("IRYSMIND_CORS_ORIGINS", _DEFAULT_CORS_ORIGINS)
         ),
+        storage_backend=os.getenv("IRYSMIND_STORAGE_BACKEND", "local").strip().lower() or "local",
+        gcs_bucket=os.getenv("IRYSMIND_GCS_BUCKET", "").strip(),
+        gcp_project=os.getenv("IRYSMIND_GCP_PROJECT", "").strip(),
+        firestore_collection=os.getenv("IRYSMIND_FIRESTORE_COLLECTION", "irysmind_sessions").strip()
+        or "irysmind_sessions",
     )

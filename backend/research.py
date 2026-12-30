@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import re
+import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,15 +13,18 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from backend.auth import require_api_token
+from backend.auth import AuthenticatedUser, require_api_token, require_auth
+from backend.config import get_settings
 from backend.evidence import extract_research_evidence
 from backend.rate_limit import rate_limit_research_run
 from backend.sessions import (
     get_session_dir,
+    load_session,
     record_research_status,
     save_session_result,
     validate_session_id,
 )
+from backend.storage import StorageError, get_storage_backend
 from src.ingestion import ingest_file
 from src.swarm import run_swarm
 from src.swarm.models import Document, ModelCaller, Task
@@ -453,9 +457,14 @@ class ResearchCancelRequest(BaseModel):
 
 
 @router.post("/cancel")
-def cancel_research(request: ResearchCancelRequest) -> dict[str, str]:
-    """Request cooperative cancellation for an active research run."""
+def cancel_research(
+    request: ResearchCancelRequest,
+    user: AuthenticatedUser = Depends(require_auth),
+) -> dict[str, str]:
+    """Request cooperative cancellation for an active research run owned by the caller."""
     session_id = validate_session_id(request.session_id)
+    if user.auth_mode == "firebase":
+        load_session(session_id, user=user)
     if not _request_cancel(session_id):
         raise HTTPException(
             status_code=404,
@@ -787,8 +796,52 @@ def _load_session_documents(session_dir: Path) -> list[Document]:
     return docs
 
 
+def _load_cloud_session_documents(
+    session_id: str,
+    tmp_dir: Path,
+    owner_id: str | None = None,
+) -> list[Document]:
+    """Fetch uploaded documents from GCS into a temporary directory for ingestion."""
+    session_meta = load_session(session_id)
+    effective_owner = owner_id if owner_id is not None else session_meta.get("owner_id")
+    store = get_storage_backend()
+    resolved_tmp_dir = tmp_dir.resolve()
+    docs: list[Document] = []
+    for doc_meta in session_meta.get("documents") or []:
+        if not isinstance(doc_meta, dict):
+            continue
+        if doc_meta.get("ingestion_status") != "ingested":
+            continue
+        stored_name = doc_meta.get("stored_name") or doc_meta.get("filename")
+        if not stored_name:
+            continue
+        safe_name = Path(str(stored_name)).name
+        try:
+            content = store.read_document(session_id, safe_name, owner_id=effective_owner)
+        except StorageError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        if content is None:
+            continue
+        tmp_path = (resolved_tmp_dir / safe_name).resolve()
+        if not tmp_path.is_relative_to(resolved_tmp_dir):
+            continue
+        tmp_path.write_bytes(content)
+        try:
+            doc = ingest_file(tmp_path)
+        except Exception:
+            continue
+        text = doc.text or ""
+        if text.startswith("(error reading ") and text.endswith(")"):
+            continue
+        docs.append(doc)
+    return docs
+
+
 @router.post("/run", dependencies=[Depends(rate_limit_research_run)])
-async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
+async def run_research(
+    request: ResearchRunRequest,
+    user: AuthenticatedUser = Depends(require_auth),
+) -> dict[str, Any]:
     """Execute the stateful swarm against a session's ingested documents."""
     session_id = validate_session_id(request.session_id)
     question = request.question.strip()
@@ -796,16 +849,61 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
     if not question:
         raise HTTPException(status_code=400, detail="Research question must not be empty.")
 
-    session_dir = get_session_dir(session_id)
-    if not session_dir.is_dir():
-        raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+    owner_id: str | None = None
+    if user.auth_mode == "firebase":
+        load_session(session_id, user=user)
+        owner_id = user.uid
 
-    documents = await asyncio.to_thread(_load_session_documents, session_dir)
-    if not documents:
-        raise HTTPException(
-            status_code=400,
-            detail=f"No successfully ingested documents found for session: {session_id}",
+    is_cloud = get_settings().storage_backend == "cloud"
+    tmp_ctx: tempfile.TemporaryDirectory[str] | None = None
+    try:
+        if is_cloud:
+            tmp_ctx = tempfile.TemporaryDirectory()
+            session_dir = Path(tmp_ctx.name)
+            documents = await asyncio.to_thread(
+                _load_cloud_session_documents,
+                session_id,
+                session_dir,
+                owner_id,
+            )
+            if not documents:
+                raise HTTPException(
+                    status_code=404,
+                    detail=f"No accessible documents found in cloud storage for session: {session_id}",
+                )
+        else:
+            session_dir = get_session_dir(session_id)
+            if not session_dir.is_dir():
+                raise HTTPException(status_code=404, detail=f"Session not found: {session_id}")
+
+            documents = await asyncio.to_thread(_load_session_documents, session_dir)
+            if not documents:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No successfully ingested documents found for session: {session_id}",
+                )
+
+        return await _execute_research(
+            session_id,
+            question,
+            request.mode,
+            session_dir,
+            documents,
+            owner_id=owner_id,
         )
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+
+async def _execute_research(
+    session_id: str,
+    question: str,
+    mode: Literal["full", "lightweight"],
+    session_dir: Path,
+    documents: list[Document],
+    owner_id: str | None = None,
+) -> dict[str, Any]:
 
     worker_model = os.getenv("SWARM_WORKER_MODEL", "gemini-3.1-flash-lite")
     synthesis_model = os.getenv("SWARM_SYNTHESIS_MODEL", "gemini-3.5-flash")
@@ -848,7 +946,7 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
             detail=f"A research run is already in progress for session: {session_id}",
         )
 
-    if request.mode == "lightweight":
+    if mode == "lightweight":
         try:
             pdf_pages_by_doc = {
                 d.name: _extract_pdf_pages(Path(str(d.metadata.get("path", ""))))
@@ -953,7 +1051,7 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
             }
             if fallback_reason is not None:
                 response_body["fallback_reason"] = fallback_reason
-            save_session_result(session_id, response_body)
+            save_session_result(session_id, response_body, owner_id=owner_id)
             return response_body
         finally:
             _release_session(session_id)
@@ -1055,5 +1153,5 @@ async def run_research(request: ResearchRunRequest) -> dict[str, Any]:
         "signals_count": len(blackboard.signals),
         **extracted,
     }
-    save_session_result(session_id, response_body)
+    save_session_result(session_id, response_body, owner_id=owner_id)
     return response_body
