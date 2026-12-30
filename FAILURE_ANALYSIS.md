@@ -1270,7 +1270,7 @@ Even on non-legal content where the system doesn't need domain expertise, the sy
 C20 improved at producing structured financial documents, penalty calculations, and document markup analysis (+164 criteria). But it traded extraction depth for coverage breadth (-129 criteria):
 
 - `draft-compliance-manual`: 88% → 75% (15 regressions). Manual covers right topics at too high altitude — missing entity names, regulation subsections, remediation steps.
-- `extract-tax-equity-flip`: 81% → 71% (14 regressions). Lost ability to trace specific terms across multiple source documents. 
+- `extract-tax-equity-flip`: 81% → 71% (14 regressions). Lost ability to trace specific terms across multiple source documents.
 - `draft-compliance-training-manual`: 89% → 79% (9 regressions). Dropped specific regulatory requirements (PDMA/21 CFR 203, AKS safe harbors, qui tam explanation).
 - `extract-sec-enforcement-allegations`: 85% → 78% (7 regressions). Lost specific statute section citations (206(1) vs 206(2), Rule 204-2(a)(3)).
 - `analyze-counterparty-markup`: 85% → 78% (7 regressions). Cannot identify specific paragraph numbers in markups anymore.
@@ -1284,7 +1284,7 @@ The C20 synthesizer produces at a higher altitude: covers more topics but with l
 
 ### 26.1 Identify Task Scores (Cycle 20, 48-task subset)
 
-| Score | Task | Failed | 
+| Score | Task | Failed |
 |-------|------|--------|
 | 90.9% | environmental-esg/identify-issues-in-EIS | 4 |
 | 79.2% | antitrust/identify-issues-in-CID | 11 |
@@ -1297,7 +1297,7 @@ The C20 synthesizer produces at a higher altitude: covers more topics but with l
 ### 26.2 Best Identify Task (90.9%): Extraction Depth Failures
 The 4 failing criteria all require specific factual details buried in documents:
 - "124 comment letters" — specific number not extracted
-- "tribal consultation letters" — specific subset not identified  
+- "tribal consultation letters" — specific subset not identified
 - "Alternative 4 (Kramer Junction)" — specific alternative not discussed
 - "55% tortoise take reduction" — quantitative impact not mentioned
 
@@ -1332,8 +1332,8 @@ This is the hardest architectural challenge because it requires the system to kn
 
 ## 27. CLI Article Test: Biases in Neural Architecture Search
 
-**Article**: `101091649-why-and-how-is-neural-architecture-a-tale-of-3-biases.pdf` (464KB)  
-**Task**: Critical evaluation — identify 3 biases, evidence vs assertion, counterarguments, rigor rating  
+**Article**: `101091649-why-and-how-is-neural-architecture-a-tale-of-3-biases.pdf` (464KB)
+**Task**: Critical evaluation — identify 3 biases, evidence vs assertion, counterarguments, rigor rating
 **Tokens**: 409,644 | **Time**: 345.2s
 
 ### 27.1 Quality Assessment
@@ -1363,8 +1363,8 @@ This is the hardest architectural challenge because it requires the system to kn
 
 ## 28. CLI Multi-Article Comparison: Critical Failure — Phantom Second Document
 
-**Task**: Compare two articles (Google Bard vs ChatGPT multimodality article + a second article on scaling)  
-**Tokens**: 481,665 | **Time**: 627.8s  
+**Task**: Compare two articles (Google Bard vs ChatGPT multimodality article + a second article on scaling)
+**Tokens**: 481,665 | **Time**: 627.8s
 
 ### 28.1 The Critical Failure
 
@@ -1708,7 +1708,7 @@ Based on all evidence, the highest-ROI fixes in order:
 
 The most striking pattern is at **8 documents**: of 9 tasks with exactly 8 documents, ZERO pass all-pass. And at 9 docs, the same — 0/4 pass.
 
-**At 7 or fewer docs**: 8/23 tasks pass (34.8%)  
+**At 7 or fewer docs**: 8/23 tasks pass (34.8%)
 **At 8+ docs**: 2/25 tasks pass (8.0%)
 
 The two outlier successes at 8+ are:
@@ -2083,7 +2083,7 @@ This is the **definitive root cause** of the 52.2% Type E calculation failure ra
 
 ## 42. CLI Article Test: Startup Funding (Quantitative Extraction)
 
-**Article**: `144899913-how-to-raise-funding-for-your-startup.pdf` (131KB)  
+**Article**: `144899913-how-to-raise-funding-for-your-startup.pdf` (131KB)
 **Task**: Extract funding stages, amounts, timelines, mistakes, and rate specificity
 
 ### 42.1 Extraction Quality
@@ -2367,7 +2367,7 @@ Examples:
 The blackboard entries include fields for `supports`, `contradicts`, and `supersedes` — designed to create a knowledge graph where entries reference each other. In practice:
 
 - **supports**: 0 non-empty across 27,549 entries (0%)
-- **contradicts**: 0 non-empty across 27,549 entries (0%)  
+- **contradicts**: 0 non-empty across 27,549 entries (0%)
 - **supersedes**: 0 non-empty across 27,549 entries (0%)
 - **addresses_signals**: 11,299 non-empty (41%) — but signals never resolve (§30)
 
@@ -2489,7 +2489,7 @@ Single dense market analysis article (AI markets landscape) with ~50+ quantitati
 
 Output: 64KB markdown. Extracted quantitative claims include:
 - $177B (hyperscaler CapEx) — **correct**
-- 59% (CapEx growth rate) — **correct** 
+- 59% (CapEx growth rate) — **correct**
 - $26.3B (Nvidia data center revenue) — **correct**
 - $3.7B (Nvidia networking revenue) — **correct**
 - 14.07% (networking/data center ratio) — **calculated correctly**
@@ -7989,7 +7989,7 @@ Connecting §189 (augmentation mechanism) with §173 (sectioned synthesis anti-p
 | Single-file monolithic | _augment_draft (full rewrite, 32K) | High | Variable | Medium |
 | Single-file sectioned | _append_missing_items (append-only, 16K) | Low | 0% | **HIGH** |
 
-The sectioned synthesis path — which produces 0% passes — gets the worst augmentation (append-only, half the tokens). The multi-file monolithic path — which produces 73% passes — gets the best augmentation (full rewrite, double the tokens). 
+The sectioned synthesis path — which produces 0% passes — gets the worst augmentation (append-only, half the tokens). The multi-file monolithic path — which produces 73% passes — gets the best augmentation (full rewrite, double the tokens).
 
 Even if `_append_missing_items` successfully adds all missing items as a bolt-on section, the 8 internal contradiction failures in 1-miss tasks (§190) show that appended content doesn't fix cross-section coherence issues. The items are "present" textually but disconnected from context.
 
@@ -9227,7 +9227,7 @@ IF output_files ≥ 2 → synthesize_file_deliverables() [per-file monolithic]
 IF output_files == 1:
    IF must_include_items ≤ 40 → synthesize_deliverable() monolithic [16K max]
       → 50/54 pass (92.6%)
-   
+
    IF must_include_items > 40 → synthesize_deliverable() sectioned [8K × N]
       → 6/822 pass (0.7%)
 ```
@@ -24186,7 +24186,7 @@ Medium — primarily a cost optimization. Combined with S8 (adaptive stopping): 
 
 ### Solution design (continued)
 5. **S5 design: section name aliasing fix** — QUEUED
-6. **S6 design: augment contamination guard** — QUEUED  
+6. **S6 design: augment contamination guard** — QUEUED
 7. **S8 design: adaptive stopping criteria** — QUEUED
 8. **Fix interaction modeling** — do S1+S2+S4 compound positively? — QUEUED
 9. **Cost model with all fixes** — what does a cycle cost after S1-S10? — QUEUED
@@ -26542,7 +26542,7 @@ class ClaudeCaller:
     def __init__(self, model="claude-sonnet-4-6"):
         self.client = anthropic.Anthropic()
         self.model = model
-    
+
     async def complete(self, system_prompt, messages, max_tokens, temperature):
         response = await self.client.messages.create(
             model=self.model,
@@ -27211,7 +27211,7 @@ In `convergence.py` (lines 176-246), there's a fully implemented function `analy
 ```python
 # From convergence.py:176-246
 analytical_steering(blackboard, steerer_caller)
-→ Returns: [{"description": "...", "reads_from_blackboard": [...], 
+→ Returns: [{"description": "...", "reads_from_blackboard": [...],
              "reads_from_documents": [...], "expected_output_type": "analysis"}]
 ```
 
@@ -27277,14 +27277,14 @@ Run AFTER each iteration's worker execution:
 ```python
 def check_saturation(blackboard: Blackboard, iteration: int) -> bool:
     """Returns True if the blackboard appears saturated."""
-    
+
     # Level 1: Entry count delta
-    new_this_iter = len([e for e in blackboard.entries 
-                         if e.status == "active" 
+    new_this_iter = len([e for e in blackboard.entries
+                         if e.status == "active"
                          and e.created_by.iteration == iteration])
     if new_this_iter == 0:
         return True  # No new entries at all
-    
+
     # Level 2: Diminishing returns
     if iteration >= 3:
         prev_iter_entries = len([e for e in blackboard.entries
@@ -27293,12 +27293,12 @@ def check_saturation(blackboard: Blackboard, iteration: int) -> bool:
         if new_this_iter <= prev_iter_entries * 0.3:
             # Less than 30% of previous iteration's output
             return True
-    
+
     # Level 3: Signal resolution plateau
     open_signals = len([s for s in blackboard.signals if s.status == "open"])
     if iteration >= 4 and open_signals == 0:
         return True  # All signals resolved
-    
+
     return False
 ```
 
@@ -27309,7 +27309,7 @@ In `__init__.py`, AFTER line 249 (after `blackboard.add_entries_batch(new_entrie
 ```python
 if iteration >= min_iter and check_saturation(blackboard, iteration):
     # Give orchestrator one more chance
-    orch_retry, t = run_orchestrator(blackboard, caller, 
+    orch_retry, t = run_orchestrator(blackboard, caller,
         override="Entry production is declining. converge or identify critical gaps.")
     blackboard.add_tokens_from_last_call(t)
     if orch_retry.get("action") == "converge":
@@ -27362,7 +27362,7 @@ If saturation triggers at iteration 6-8 (average):
 ```
 Phase post-extraction:
   - run_direct_analysis() → cross-document analysis, calculations, recommendations
-  
+
 Phase supervisor review (up to 2 rounds):
   - supervisor_review() → approve/reject with gaps
   - IF rejected: add gaps as critical signals, run 3 more iterations
@@ -27793,7 +27793,7 @@ n = len(active)
 max_chars = 1000 if n < 50 else (600 if n < 100 else (400 if n < 200 else 300))
 
 recent_text = "\n".join(
-    f"[{e.id}] ({e.type}) {e.content[:max_chars]}" 
+    f"[{e.id}] ({e.type}) {e.content[:max_chars]}"
     for e in active[-50:]  # Show last 50 entries
 )
 ```
@@ -28261,7 +28261,7 @@ Instead of loading all documents at once, process them in WAVES:
 Wave 1: Documents 1-50 (500K tokens)
   - Run swarm iterations 1-4
   - Accumulate entries to blackboard
-  
+
 Wave 2: Documents 51-100 (500K tokens)
   - Carry forward blackboard state (entries, signals)
   - Run swarm iterations 5-8
@@ -28292,25 +28292,25 @@ The risk with batching: evidence split across batches might not connect. Mitigat
 # New function in __init__.py
 async def run_swarm_batched(task, documents_all, batch_size_tokens, ...):
     blackboard = Blackboard(task=task, documents=[])  # Start empty
-    
+
     batches = partition_documents(documents_all, batch_size_tokens)
-    
+
     for wave, doc_batch in enumerate(batches):
         # Add this wave's documents to blackboard
         blackboard.documents.extend(doc_batch)
-        
+
         # Run normal swarm iterations on current + previous state
         iterations_per_wave = max_iterations // len(batches)
         for iteration in range(iterations_per_wave):
             # Normal iteration logic...
             pass
-        
+
         # After wave: propagate top entries as context for next
         # (entries already in blackboard, just need to not expire signals)
-    
+
     # After all waves: integration pass
     run_direct_analysis(blackboard, seed_plan, review_caller)
-    
+
     # Normal post-extraction pipeline...
 ```
 
@@ -28930,16 +28930,16 @@ def synthesize_single_file(
     synthesis_caller: ModelCaller,
 ) -> tuple[dict[str, str], int]:
     """File-scoped synthesis for single-file tasks.
-    
-    Uses all 4 features (format guidance, artifact contract, 
+
+    Uses all 4 features (format guidance, artifact contract,
     acceptance hints, item selection) but skips multi-file planning.
     """
     file_name = list(deliverables_map.keys())[0]
     file_meta = deliverables_map[file_name]
-    
+
     # All items assigned to this one file
     items = must_include
-    
+
     # Use existing file-scoped infrastructure
     if len(items) > SECTION_THRESHOLD:
         text, tokens = _sectioned_file_deliverable(
@@ -28949,7 +28949,7 @@ def synthesize_single_file(
         text, tokens = _draft_file_deliverable(
             blackboard, items, file_name, file_meta, synthesis_caller
         )
-    
+
     return {file_name: text}, tokens
 ```
 
@@ -30047,7 +30047,7 @@ The system currently treats ALL tasks identically regardless of what they ask fo
 ```
 From task description, extract primary verb:
 - draft/write/prepare/compose → GENERATIVE
-- analyze/review/assess → ANALYTICAL  
+- analyze/review/assess → ANALYTICAL
 - compare/contrast/reconcile → COMPARATIVE
 - identify/detect/find/flag → IDENTIFICATION
 - extract/pull/gather → EXTRACTION
@@ -30246,7 +30246,7 @@ But even conservatively, routing improvement alone should give +10-20pp on singl
 ### Revised S1 Projection
 
 Conservative: 964 × (5.8% + 10pp) = 152 pass → total 318/1251 = 25.4%
-Expected: 964 × (5.8% + 18pp) = 229 pass → total 395/1251 = 31.6%  
+Expected: 964 × (5.8% + 18pp) = 229 pass → total 395/1251 = 31.6%
 Optimistic: 964 × (5.8% + 25pp) = 297 pass → total 463/1251 = 37.0%
 
 **S1 alone projects 25-37% overall pass rate.** This is a +8-19pp improvement from ONE change.
@@ -30583,7 +30583,7 @@ S1's advantage: the item assignment is done BEFORE synthesis, by a separate plan
 Layer 1 (Extraction): S7 + S11a-e + S3b
   → Improves criterion accuracy from 78.9% toward 85%+
   → Helps single-file tasks specifically (they have worse extraction)
-  
+
 Layer 2 (Synthesis): S1
   → Routes all tasks through file-scoped path
   → Adds contracts, planning, assignment
@@ -31422,7 +31422,7 @@ Blackboard → [MONOLITHIC SYNTHESIS] → 32K output → Deliverable
      ↓                                    ↓
    400-500 entries → 1 prompt           Model drops items under cognitive load
      ↓                                    ↓
-   Items on blackboard but NOT in output  
+   Items on blackboard but NOT in output
      ↓
    Criterion = FAIL (THE DOMINANT FAILURE MODE for single-file tasks)
 
@@ -31570,7 +31570,7 @@ Each requires validation on a subset before full deployment.
 
 ### The Architecture Mismatch
 
-The system is designed for **document production** — it creates memos, reports, and analyses. 
+The system is designed for **document production** — it creates memos, reports, and analyses.
 It is NOT designed for **concise question answering** — single numbers, words, or short phrases.
 
 GAIA failures:
@@ -32021,7 +32021,7 @@ Phase 9b runs an adversarial check: "For each completeness criterion and key que
 
 In the deposition task, the plan coverage review DID identify gap e191:
 ```
-"Completeness criterion c6 unsatisfied: An exhibit map linking each of the 12 source 
+"Completeness criterion c6 unsatisfied: An exhibit map linking each of the 12 source
 documents to specific sections and questions within the deposition outline."
 ```
 
@@ -33317,7 +33317,7 @@ Stage 2: Safety net (flash) reviews the REMAINING entries for anything that coul
 
 The safety net catches:
 - Historical precedents
-- Edge case provisions  
+- Edge case provisions
 - Context-dependent details
 - Items whose importance only emerges in relation to other items
 
@@ -33495,7 +33495,7 @@ The 8 failing 1-file scenarios range from 65.8% to 83%.
 
 - Same domain (fund agreements)
 - Same models
-- Same pipeline  
+- Same pipeline
 - Same extraction quality
 - Same source document types
 - ONLY DIFFERENCE: file count → routing path → synthesis method
@@ -34239,19 +34239,19 @@ The system's extraction is GOOD (83.7% per-criterion accuracy). The problem is t
 ```python
 def _should_use_file_scoped_synthesis(deliverables_map):
     filenames = _explicit_output_filenames(deliverables_map)
-    
+
     if len(filenames) > 1:
         return True   # 2+ files → always file-scoped ✓
     if len(filenames) != 1:
         return False  # No explicit files → monolithic
-    
+
     # Single file: depends on extension and name
     filename = filenames[0].lower()
     _, ext = os.path.splitext(filename)
-    
+
     if ext in {".xlsx", ".xls", ".csv", ".pptx", ".ppt"}:
         return True   # Structured formats → file-scoped ✓
-    
+
     if ext == ".docx":
         stem = os.path.splitext(os.path.basename(filename))[0]
         if any(hint in stem for hint in ("redline", "redlined", "rider")):
@@ -34778,13 +34778,13 @@ Risk: Low (all code exists and was presumably tested)
 
 1. **Force file-scoped routing** (`__init__.py:92`: `return False` → `return True`)
    - Expected: +3-5pp on Harvey LAB
-   
+
 2. **Activate shadow judge** (add 5 lines after `__init__.py:461`)
    - Expected: +3.5-5pp on Harvey LAB
-   
+
 3. **Activate source claim verification** (set `SWARM_ENABLE_SOURCE_CLAIM_VERIFICATION=1`)
    - Expected: +1-2pp on Harvey LAB (anti-hallucination)
-   
+
 4. **Upgrade curation model** (`__init__.py:413`: use `synth_caller` instead of `caller`)
    - Expected: +1-2pp on Harvey LAB
 
@@ -34816,7 +34816,7 @@ Risk: Low (all code exists and was presumably tested)
 9. **Code execution engine** (Python sandbox for computation)
    - Execute generated code for numerical tasks
    - Expected: +3pp Harvey LAB, +15pp OfficeQA
-   
+
 10. **Matching engine** (for exhaustive comparison tasks)
     - Structured comparison with completeness tracking
     - Expected: +2pp Harvey LAB
@@ -34824,7 +34824,7 @@ Risk: Low (all code exists and was presumably tested)
 11. **Model escalation** (use Pro model for high-criteria tasks)
     - When criteria count >80, use stronger model for synthesis
     - Expected: +2-3pp Harvey LAB
-    
+
 12. **Dynamic worker allocation** (invest more in weak areas)
     - If coverage review finds gaps, dispatch targeted workers
     - Expected: +1-2pp Harvey LAB
@@ -34881,7 +34881,7 @@ Based on the entire 860+ section analysis, the THREE highest-ROI fixes are:
 ### Why These Three and Not Others
 
 - All address the PROVEN root cause: synthesis failures where data exists on the blackboard
-- All have ZERO new code design — just activating/connecting existing capabilities  
+- All have ZERO new code design — just activating/connecting existing capabilities
 - All have controlled evidence from this analysis
 - All are independently additive (no interference between fixes)
 - All are reversible (can be toggled off if regression found)
@@ -34961,7 +34961,7 @@ The obligation prompt asks the LLM to "convert findings into EXACT obligations" 
 
 ### Forensic Analysis of Scenario-12
 
-Scenario-12 is a "rewrite Greenfield fund docs as Pinecrest fund docs" task. The output MUST replace all references to "Greenfield" entities with "Pinecrest" entities. 
+Scenario-12 is a "rewrite Greenfield fund docs as Pinecrest fund docs" task. The output MUST replace all references to "Greenfield" entities with "Pinecrest" entities.
 
 **What happens with monolithic synthesis:**
 The model correctly replaces entity names in SOME sections but leaves RESIDUAL references in others:
@@ -34988,7 +34988,7 @@ In the file-scoped path:
 ### Implication for Fix #1
 Forcing file-scoped routing for ALL single-.docx tasks would eliminate this failure mode because:
 - Even with 1 file, the contract mechanism still applies
-- The verify step still operates on a focused scope  
+- The verify step still operates on a focused scope
 - The file-format guidance (`_file_format_guidance()`) still provides structure
 
 ---
@@ -35156,7 +35156,7 @@ The guidance IS in the prompt but the LLM doesn't always follow it, especially w
 
 **Token budget is an OUTPUT variable**, not input. "More tokens" means "the pipeline did more work" (more iterations, more entries, more verification). Higher-performing tasks used more tokens BECAUSE:
 1. More source documents → more extraction iterations → more tokens
-2. More complex tasks → more analytical entries → more tokens  
+2. More complex tasks → more analytical entries → more tokens
 3. Counterparty-markup tasks (which pass more) may have distinctive token profiles
 
 **PROVEN FACT #69**: Higher token usage correlates with better performance (7.7pp criteria improvement from Q1 to Q4), but this is correlation, not causation. Token budget reflects pipeline work done, not a tunable parameter.
@@ -35560,7 +35560,7 @@ The "other" category breaks down to:
 
 ### Priority Order
 1. **Answer Extraction Mode** — easy (1 function), unlocks new benchmark categories
-2. **Computational Tools** — medium (tool-use integration), doubles numeric accuracy  
+2. **Computational Tools** — medium (tool-use integration), doubles numeric accuracy
 3. **Comparison Scaffolding** — medium (new pipeline step), unlocks 152 compare tasks
 4. **Domain Configuration** — medium (parameterization), enables new verticals
 5. **Multi-Modal Output** — easy (routing), enables non-document use cases
@@ -35577,7 +35577,7 @@ If all 5 capabilities implemented:
 ## 886. THE COMPUTATIONAL ACCURACY PROBLEM: OfficeQA Deep Dive
 
 ### The Problem
-86/103 OfficeQA failures are numeric_mismatch: the system finds the right documents, identifies the relevant numbers, but computes the wrong answer. 
+86/103 OfficeQA failures are numeric_mismatch: the system finds the right documents, identifies the relevant numbers, but computes the wrong answer.
 
 ### Why LLM Arithmetic Fails
 1. Multi-step calculations with many operands
@@ -35644,13 +35644,13 @@ def _select_output_mode(task_instruction: str, deliverables_map: dict) -> str:
 
 def _extract_concise_answer(blackboard: Blackboard, caller: ModelCaller) -> str:
     """Extract the specific answer from converged blackboard."""
-    calculation_entries = [e for e in blackboard.entries 
+    calculation_entries = [e for e in blackboard.entries
                          if e.type == "calculation" and e.status == "active"]
-    analysis_entries = [e for e in blackboard.entries 
+    analysis_entries = [e for e in blackboard.entries
                       if e.type == "analysis" and e.confidence >= 0.8]
-    
+
     prompt = f"""Based on the analysis below, what is the SINGLE concise answer?
-    
+
 QUESTION: {blackboard.task_instruction}
 
 KEY FINDINGS:
@@ -35991,7 +35991,7 @@ Runs every 4th iteration. Uses the FULL blackboard to generate 3-5 analytical ta
 - 2 deliverable files → file-scoped synthesis
 - 6 VDR documents, 99/99 criteria passed (100%)
 
-**FAILING** — `funds-asset-management/draft-lpa/scenario-01`  
+**FAILING** — `funds-asset-management/draft-lpa/scenario-01`
 - 1 deliverable file → monolithic synthesis
 - 3 VDR documents, 62/76 criteria passed (81.6%)
 
@@ -36179,7 +36179,7 @@ Both are draft-lpa tasks that require producing an LPA document. The difference:
 
 With 3 documents, scenario-01 must synthesize a COMPLETE LPA from only:
 1. Drafting instructions (email)
-2. Precedent LPA 
+2. Precedent LPA
 3. Term sheet
 
 This is a legitimate task — a lawyer drafting an LPA from term sheet + precedent is a real workflow. The question is: does the pipeline extract ENOUGH from 3 documents?
@@ -36286,7 +36286,7 @@ SOURCE DOCUMENTS (variable, 3-11 files)
     ↓ Model: flash-lite × ~60 worker calls
     ↓ Filter: quality gate (20-char min, source required)
 BLACKBOARD: ~700 entries (avg 685 passing, 747 failing)
-    ↓ [Direct analysis, state conversion, obligations]  
+    ↓ [Direct analysis, state conversion, obligations]
     ↓ Model: flash-3.5 × ~8 calls
     ↓ Adds: ~50-90 entries
 ENRICHED BLACKBOARD: ~750-800 entries
@@ -36336,7 +36336,7 @@ This means for every 100 facts in the source documents, only ~12 make it to the 
 
 Flash-lite handles:
 - Orchestrator decisions (12 calls)
-- Worker extraction (60+ calls)  
+- Worker extraction (60+ calls)
 - Curation (8 calls)
 - Convergence check (2-3 calls)
 - Signal prioritization (variable)
@@ -37441,7 +37441,7 @@ Layer 1: ROUTING (accounts for 97% of binary failures)
   └── File-scoped synthesis: 63.5% pass rate (342 tasks)
   └── FIX: Universal file-scoped routing
 
-Layer 2: DEPTH (accounts for ~70% of file-scoped failures)  
+Layer 2: DEPTH (accounts for ~70% of file-scoped failures)
   └── Content omission from synthesis
   └── Missing analytical depth
   └── Disabled enrichment features
@@ -37939,7 +37939,7 @@ File-scoped synthesis takes ~2x longer wall clock than monolithic (25 min vs 12 
 
 File-scoped pass rate peaks at 5-6 documents (70-73%), then degrades steadily:
 - 3-6 docs: **70.9%** avg pass rate (172 tasks)
-- 7-10 docs: **49.3%** avg pass rate (148 tasks)  
+- 7-10 docs: **49.3%** avg pass rate (148 tasks)
 - 11+ docs: **28.6%** avg pass rate (44 tasks)
 
 ### Monolithic: Doc Count Doesn't Matter
@@ -38055,7 +38055,7 @@ Catastrophic monolithic failures (<50% criteria) are dominated by three verbs: i
 
 ### Analysis
 
-93% of tasks (1,165) reach the default max_iter=12. Only 87 get supervisor-extended iterations (15-18). 
+93% of tasks (1,165) reach the default max_iter=12. Only 87 get supervisor-extended iterations (15-18).
 
 **The extended iterations actually HURT pass rate** (11.5% vs 18.3%). This makes sense:
 1. Supervisor extends iterations when it detects the blackboard has gaps — meaning the task is HARDER
@@ -38282,7 +38282,7 @@ That's it. Everything else is already built.
 ### The Key Insight: 80% of the Improvement Requires <100 Lines of Code
 
 S1 (routing fix): ~5 lines
-S5 (shadow judge): ~5 lines  
+S5 (shadow judge): ~5 lines
 S6 (analytical steering): ~3 lines
 S7 (source claims): ~1 line (env var)
 S8 (debt sensors): ~4 lines (env vars)
@@ -40391,7 +40391,7 @@ Ant-irys is a swarm-based document analysis system that extracts facts from docu
 ```
 Layer 1: ROUTING (97% of failures)
   → Fix: Universal file-scoped. Impact: +37-42pp.
-  
+
 Layer 2: CURATION (30% of remaining failures after routing fix)
   → Fix: Retain more, fix dedup, bias toward artifacts. Impact: +10pp.
 
@@ -40455,7 +40455,7 @@ funds-asset-management/draft-lpa has 22 scenarios — the largest scenario set i
 | **1 deliverable** (monolithic) + near-miss | 3 | **0%** | 96-99% | 1 |
 | **1 deliverable** (monolithic) | 8 | **0%** | 66-83% | 1 |
 
-**EVERY scenario with 2 deliverables passes at 100%.** 
+**EVERY scenario with 2 deliverables passes at 100%.**
 **EVERY scenario with 1 deliverable fails.**
 
 The draft-lpa task is the same analytical task (draft a limited partnership agreement) with different document sets. The ONLY difference determining pass/fail is whether the scorer expects 1 or 2 output files. 2 files → file-scoped routing → 100% pass. 1 file → monolithic routing → fail.
@@ -42961,7 +42961,7 @@ These tasks have ENOUGH INFORMATION to pass. Sectioned synthesis drops 2-5 crite
 - Projected gain: +200-350 additional passes → 36-49% overall
 
 **P1 (Quick wins, moderate impact)**: Fix non-sectioned failures
-- Affects 310 tasks (27.4% of scored tasks)  
+- Affects 310 tasks (27.4% of scored tasks)
 - Current: 64.2% binary pass (199/310)
 - Target: 80%+ binary pass
 - Projected gain: +50-90 additional passes → 44-56% overall
@@ -43737,7 +43737,7 @@ Total estimated with all improvements: ~85-95%.
 
 **Hypothesis**: The current architecture is fundamentally flawed and needs to be redesigned from scratch to achieve significant improvement.
 
-**Evidence AGAINST**: 
+**Evidence AGAINST**:
 - Non-sectioned tasks ALREADY achieve 64.2% binary pass, 96.2% per-criterion
 - The catastrophic failure is localized to ONE configuration value: SECTION_THRESHOLD=40
 - The non-sectioned path's architecture (draft → verify → augment) is proven effective
@@ -44637,7 +44637,7 @@ These are format-intensive tasks where the model fails systematically, not just 
 
 These 90 tasks get 90-99% of criteria right but miss 1-5 under binary scoring. Root causes (from the 17 analyzed 1-away cases):
 - **Format requirements** (20%): Missing a table, chart, or dedicated section
-- **Deep document reads** (13%): Missed a specific fact buried in supporting docs  
+- **Deep document reads** (13%): Missed a specific fact buried in supporting docs
 - **Hallucination** (13%): Fabricated or confused a fact
 - **Specificity** (13%): Right direction but not detailed enough
 - **Miscellaneous** (40%): Temporal reasoning, degree distinctions, severity labels, legal principles
@@ -44850,7 +44850,7 @@ This plan is derived from:
 **Current state**: `_verify_completeness()` runs ONCE, finds missing items, then `_augment_draft()` runs ONCE. No loop.
 
 **Implementation**:
-1. After initial `_draft_synthesis()`, run `_verify_completeness()` 
+1. After initial `_draft_synthesis()`, run `_verify_completeness()`
 2. If missing items found, run `_augment_draft()` with FULL REWRITE (not APPEND ONLY)
 3. Run `_verify_completeness()` again on the augmented draft
 4. If still missing, augment again (up to 3 iterations)
@@ -45095,7 +45095,7 @@ The system is currently specialized for Harvey LAB (legal document analysis). To
 
 **Domain-Agnostic Requirements Already Met:**
 1. Multi-document ingestion ✅
-2. Iterative extraction with worker swarm ✅ 
+2. Iterative extraction with worker swarm ✅
 3. Blackboard state management ✅
 4. Curation and synthesis ✅
 5. Multi-format output (docx, xlsx) ✅
@@ -45122,7 +45122,7 @@ The core loop (plan → extract → enrich → curate → synthesize → verify)
 
 ```
 Domain Config:
-  extraction_vocabulary: ["findings", "observations", ...] 
+  extraction_vocabulary: ["findings", "observations", ...]
   worker_types: ["reader", "analyzer", "calculator", "coder", "researcher"]
   quality_gates: {observation: {min_content: 20}, ...}
   synthesis_templates: {memo: "...", table: "...", slides: "..."}
@@ -46408,15 +46408,15 @@ There are NO assignment logs in the swarm directory. We cannot see:
 Synthesis writes:
   "These instructions cover: Title VII, Ohio Whistleblower, Implied Contract"
   [Only writes Title VII instructions]
-  
+
 Verifier checks:
   "Is 'Contributing-factor causation for Ohio Whistleblower' present?"
   → Finds "Ohio Whistleblower" in introduction text
   → Reports: PRESENT ✓ (FALSE POSITIVE)
-  
+
 Augmentation:
   → Not triggered — verifier said all items present
-  
+
 Judge scores:
   "Does the output contain actual Ohio Whistleblower jury instructions?"
   → FAIL — only mentioned in introduction, no actual instructions
@@ -46448,7 +46448,7 @@ For each must_include item:
   1. Is the TOPIC mentioned? (current check — necessary but not sufficient)
   2. Is there SUBSTANTIVE CONTENT (>200 words) addressing this topic?
   3. Does the content include SPECIFIC FACTS from the item's source entry?
-  
+
 Only if ALL THREE → mark as PRESENT
 ```
 
@@ -46462,22 +46462,22 @@ This would catch the false positive: the topic IS mentioned, but there's no subs
 
 ```
 ROOT CAUSE CHAIN:
-                                                              
-1. Per-file synthesis generates depth-first           
-   → Model writes detailed first section, then stops  
-   → Only 15-20% of token budget used                 
-                                                              
-2. Verification checks presence, not substance        
-   → Finds topic mentions in introduction/outline     
-   → Reports items as PRESENT (false positive)         
-                                                              
-3. Augmentation never triggers                         
-   → Verifier said everything present                 
-   → No supplemental content generated                
-                                                              
-4. Output goes to judge missing 60-80% of content    
-   → Judge scores actual content, not mentions         
-   → Catastrophic failure (42-55%)                    
+
+1. Per-file synthesis generates depth-first
+   → Model writes detailed first section, then stops
+   → Only 15-20% of token budget used
+
+2. Verification checks presence, not substance
+   → Finds topic mentions in introduction/outline
+   → Reports items as PRESENT (false positive)
+
+3. Augmentation never triggers
+   → Verifier said everything present
+   → No supplemental content generated
+
+4. Output goes to judge missing 60-80% of content
+   → Judge scores actual content, not mentions
+   → Catastrophic failure (42-55%)
 ```
 
 ### Why This Doesn't Affect Single-File Tasks
@@ -48008,20 +48008,20 @@ generate_and_correct(blackboard, must_include, caller):
 
   # Phase 1: Initial generation (current behavior)
   draft = generate_draft(sectioned or non-sectioned)
-  
+
   # Phase 2: Iterative correction loop
   for iteration in range(MAX_CORRECTIONS):  # MAX = 3-5
-    
+
     # Step 2a: Verify completeness (FIXED deterministic + model)
     missing = verify_completeness(draft, must_include)
-    
+
     # Step 2b: Shadow judge audit (NEWLY ENABLED)
     shadow_missing = shadow_judge_audit(draft, blackboard, seed_plan)
     all_missing = merge_and_dedup(missing, shadow_missing)
-    
+
     if not all_missing:
       break  # CONVERGENCE: all items present
-    
+
     # Step 2c: Targeted correction
     if len(all_missing) <= 5:
       # FEW MISSING: targeted section rewrite (NEW)
@@ -48031,11 +48031,11 @@ generate_and_correct(blackboard, must_include, caller):
     else:
       # MANY MISSING: full rewrite augmentation (EXISTING, extended to all paths)
       draft = augment_draft(draft, all_missing, active, blackboard)
-    
+
     # Step 2d: Convergence check
     if no_improvement_over_last_iteration:
       break  # DIMINISHING RETURNS: stop iterating
-  
+
   return draft
 ```
 
@@ -48714,7 +48714,7 @@ From `run_swarm()` (L201-261):
 ```python
 for iteration in range(1, max_iter + 1):
     orch = run_orchestrator(blackboard, caller)
-    
+
     if orch.get("action") == "converge" and iteration >= min_iter:
         converged = check_convergence(blackboard, orch, caller)
         if converged:
@@ -48985,14 +48985,14 @@ MAX_CORRECTIONS = 5
 for correction in range(MAX_CORRECTIONS):
     # 1. Verify completeness (fixed deterministic + model)
     missing = verify_completeness(draft, must_include)
-    
+
     # 2. Shadow judge audit
     shadow_missing = shadow_judge_audit(draft, blackboard, seed_plan)
     all_missing = dedup(missing + shadow_missing)
-    
+
     if not all_missing:
         break  # Converged
-    
+
     # 3. Targeted correction
     if len(all_missing) <= 5:
         for item in all_missing:
@@ -49000,7 +49000,7 @@ for correction in range(MAX_CORRECTIONS):
             draft = rewrite_section(draft, section, item, evidence)
     else:
         draft = augment_draft(draft, all_missing, entries, blackboard)
-    
+
     # 4. Convergence check
     if improvement < 2:  # Less than 2 new items fixed
         break
