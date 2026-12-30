@@ -103,6 +103,9 @@ def _build_lightweight_prompt(
         "- An analysis entry explaining a discrepancy must NOT be marked as contradicting either source claim.\n"
         "- The same ordered pair of entry IDs must NEVER appear in both supporting_relationships and contradicting_relationships.\n"
         "- supporting_relationships means one claim provides evidence for another; contradicting_relationships means claims conflict. Do not invent relationships.\n"
+        "- Claims describing different dates, deadlines, amounts, percentages, or mutually exclusive terms "
+        "for the same obligation MUST be classified in contradicting_relationships, NEVER supporting_relationships "
+        "(e.g., Clause 4.1 says delivery deadline is 31 January vs Clause 4.2 says delivery deadline is 15 February -> contradicting_relationships).\n"
         "- Whenever you emit an unresolved_signal with type \"contradiction\" referencing two conflicting entry IDs, you MUST also add that pair to contradicting_relationships.\n"
         "Return ONLY a valid JSON object matching this exact schema:\n"
         "{\n"
@@ -308,13 +311,21 @@ def _parse_lightweight_response(
             seen_pairs.add(pair_key)
             contradicting.append({"from_entry_id": from_id, "to_entry_id": to_id})
 
-    # Drop ambiguous ordered pairs that appear in both supporting and contradicting
-    sup_pairs = {(r["from_entry_id"], r["to_entry_id"]) for r in supporting}
-    con_pairs = {(r["from_entry_id"], r["to_entry_id"]) for r in contradicting}
+    # Contradiction takes precedence over supporting for any undirected pair
+    sup_pairs = {
+        (r["from_entry_id"], r["to_entry_id"]) if r["from_entry_id"] < r["to_entry_id"] else (r["to_entry_id"], r["from_entry_id"])
+        for r in supporting
+    }
+    con_pairs = {
+        (r["from_entry_id"], r["to_entry_id"]) if r["from_entry_id"] < r["to_entry_id"] else (r["to_entry_id"], r["from_entry_id"])
+        for r in contradicting
+    }
     overlapping = sup_pairs & con_pairs
-    if overlapping:
-        supporting = [r for r in supporting if (r["from_entry_id"], r["to_entry_id"]) not in overlapping]
-        contradicting = [r for r in contradicting if (r["from_entry_id"], r["to_entry_id"]) not in overlapping]
+    if con_pairs:
+        supporting = [
+            r for r in supporting
+            if ((r["from_entry_id"], r["to_entry_id"]) if r["from_entry_id"] < r["to_entry_id"] else (r["to_entry_id"], r["from_entry_id"])) not in con_pairs
+        ]
 
     unresolved_signals = [
         {

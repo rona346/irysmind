@@ -1063,7 +1063,9 @@ def test_overlapping_support_and_contradict_pairs_are_excluded() -> None:
     assert parsed["supporting_relationships"] == [
         {"from_entry_id": "e3", "to_entry_id": "e1"}
     ]
-    assert parsed["contradicting_relationships"] == []
+    assert parsed["contradicting_relationships"] == [
+        {"from_entry_id": "e2", "to_entry_id": "e1"}
+    ]
 
 
 def test_lightweight_prompt_includes_pdf_page_markers_and_enforces_limits() -> None:
@@ -1222,3 +1224,40 @@ def test_step21b_merges_per_entry_contradictions_and_normalizes_typography() -> 
     assert by_id["e1"]["source"]["source_match"] == "matched"
     assert by_id["e2"]["source"]["source_match"] == "matched"
     assert by_id["e3"]["source"]["source_match"] == "unmatched"
+
+
+def test_step21f_prompt_rule_and_contradiction_precedence() -> None:
+    import json
+    from backend.research import _build_lightweight_prompt, _parse_lightweight_response
+    from src.swarm.models import Document
+
+    doc = Document(id="d1", name="contract.pdf", text="Clause 4.1: 31 January. Clause 4.2: 15 February.")
+    prompt = _build_lightweight_prompt("Compare deadlines", [doc])
+    assert "different dates, deadlines, amounts, percentages" in prompt
+    assert "MUST be classified in contradicting_relationships, NEVER supporting_relationships" in prompt
+    assert "31 January" in prompt and "15 February" in prompt
+
+    raw = json.dumps(
+        {
+            "deliverable": "Conflict detected.",
+            "findings": [
+                {"id": "e1", "type": "observation", "content": "31 Jan"},
+                {"id": "e2", "type": "observation", "content": "15 Feb"},
+            ],
+            "supporting_relationships": [
+                {"from_entry_id": "e1", "to_entry_id": "e2"},
+                {"from_entry_id": "e2", "to_entry_id": "e1"},
+            ],
+            "contradicting_relationships": [
+                {"from_entry_id": "e1", "to_entry_id": "e2"},
+                {"from_entry_id": "e2", "to_entry_id": "e1"},
+                {"from_entry_id": "e1", "to_entry_id": "e1"},
+                {"from_entry_id": "e1", "to_entry_id": "invalid"},
+            ],
+            "unresolved_signals": [],
+        }
+    )
+    parsed = _parse_lightweight_response(raw)
+    assert parsed["contradicting_relationships"] == [{"from_entry_id": "e1", "to_entry_id": "e2"}]
+    assert parsed["supporting_relationships"] == []
+    assert all(f["verified"] is None for f in parsed["findings"])
