@@ -1261,3 +1261,14 @@ def test_step21f_prompt_rule_and_contradiction_precedence() -> None:
     assert parsed["contradicting_relationships"] == [{"from_entry_id": "e1", "to_entry_id": "e2"}]
     assert parsed["supporting_relationships"] == []
     assert all(f["verified"] is None for f in parsed["findings"])
+
+
+def test_lightweight_prompt_forbids_unrelated_supporting_relationships() -> None:
+    from backend.research import _build_lightweight_prompt
+    from src.swarm.models import Document
+
+    doc = Document(id="d1", name="contract.pdf", text="Fee: Rs 10 lakh. Deadline: 31 Jan.")
+    prompt = _build_lightweight_prompt("Analyze contract", [doc])
+    assert "exact same fact or obligation" in prompt
+    assert "NEVER add supporting_relationships between unrelated obligations" in prompt
+    assert "Leave supporting_relationships empty" in prompt
