@@ -1,0 +1,82 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Results (too large for git)
+results/
+logs/
+
+# Test artifacts
+.pytest_cache/
+pytest-cache-files-*/
+htmlcov/
+.coverage
+
+# Claude Code
+.claude/
+AGENTS.md
+
+# Blackboard state (local working state, not for git)
+.blackboard/
+
+# Codex review artifacts
+codex_*.md
+
+# Environment
+.env
+.env.local
+.env.anthropic
+
+# Internal operational docs — Codex-readable, never pushed (opsec)
+docs/internal/
+
+# Experiment logs are internal-only
+experiments/EXPERIMENTS.md
+experiments/ledger.jsonl
+
+# Environment secrets and local MCP configuration
+.env.*
+!.env.example
+.mcp.json
+
+# Node.js dependencies and build output
+node_modules/
+frontend/dist/
+
+# Local IrysMind sessions, uploads and research results
+data/uploads/
+
+# Temporary review artifacts
+.review_tmp/
+
+# Upstream benchmark artifacts - not required by IrysMind
+examples/
+
+# Upstream demo exports and large source documents
+demo/
+# Internal MCP design and review notes
+mcp_redesign.md
+mcp_review.md
