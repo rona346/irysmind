@@ -1160,3 +1160,65 @@ def test_contradiction_recovered_from_explicit_signal_only_when_safe() -> None:
     parsed_invalid = _parse_lightweight_response(raw_invalid)
     assert parsed_invalid["contradicting_relationships"] == []
     assert len(parsed_invalid["unresolved_signals"]) == 1
+
+
+def test_step21b_merges_per_entry_contradictions_and_normalizes_typography() -> None:
+    import json
+    from backend.research import _parse_lightweight_response
+    from src.swarm.models import Document
+
+    doc = Document(
+        id="doc1",
+        name="contract.pdf",
+        text="Clause 4.1: Delivery \u2014 due on \u201c31 January 2027\u201d. Clause 4.2: Client\u2019s deadline is 15 February 2027.",
+    )
+    raw = json.dumps(
+        {
+            "deliverable": "Conflicting deadlines found.",
+            "findings": [
+                {
+                    "id": "e1",
+                    "type": "observation",
+                    "content": "Deadline 31 Jan 2027",
+                    "contradicts_entries": ["e2", "e1", "missing"],
+                    "source": {
+                        "document": "contract.pdf",
+                        "section": "Clause 4.1",
+                        "evidence": 'Delivery - due on "31 January 2027"',
+                    },
+                },
+                {
+                    "id": "e2",
+                    "type": "observation",
+                    "content": "Deadline 15 Feb 2027",
+                    "contradicts_entries": ["e1"],
+                    "source": {
+                        "document": "contract.pdf",
+                        "section": "Clause 4.2",
+                        "evidence": "Client's deadline is 15 February 2027",
+                    },
+                },
+                {
+                    "id": "e3",
+                    "type": "observation",
+                    "content": "Paraphrased",
+                    "source": {
+                        "document": "contract.pdf",
+                        "section": "Clause 4.2",
+                        "evidence": "The customer expects delivery by mid-February.",
+                    },
+                },
+            ],
+            "supporting_relationships": [],
+            "contradicting_relationships": [],
+            "unresolved_signals": [],
+        }
+    )
+
+    parsed = _parse_lightweight_response(raw, documents=[doc])
+    assert parsed["contradicting_relationships"] == [{"from_entry_id": "e1", "to_entry_id": "e2"}]
+    assert all(f["verified"] is None for f in parsed["findings"])
+    by_id = {f["id"]: f for f in parsed["findings"]}
+    assert by_id["e1"]["source"]["source_match"] == "matched"
+    assert by_id["e2"]["source"]["source_match"] == "matched"
+    assert by_id["e3"]["source"]["source_match"] == "unmatched"

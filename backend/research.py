@@ -143,7 +143,15 @@ _MIN_QUOTE_NON_WS_CHARS = 6
 
 
 def _normalize_ws(text: str) -> str:
-    return " ".join(text.split()).lower()
+    normalized = (
+        text.replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+    )
+    return " ".join(normalized.split()).lower()
 
 
 def _extract_pdf_pages(path: Path) -> list[str]:
@@ -287,6 +295,18 @@ def _parse_lightweight_response(
             continue
         seen_pairs.add(pair_key)
         contradicting.append({"from_entry_id": from_id, "to_entry_id": to_id})
+
+    for f in findings:
+        from_id = f["id"]
+        for target in f.get("contradicts_entries") or []:
+            to_id = str(target or "")
+            if not to_id or from_id == to_id or to_id not in valid_ids:
+                continue
+            pair_key = (from_id, to_id) if from_id < to_id else (to_id, from_id)
+            if pair_key in seen_pairs:
+                continue
+            seen_pairs.add(pair_key)
+            contradicting.append({"from_entry_id": from_id, "to_entry_id": to_id})
 
     # Drop ambiguous ordered pairs that appear in both supporting and contradicting
     sup_pairs = {(r["from_entry_id"], r["to_entry_id"]) for r in supporting}
