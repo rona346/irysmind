@@ -6,6 +6,11 @@
 - **Track:** Track 2 — Open-Source Engineering & Building
 - **Launchpad:** Stateful Swarms
 - **Project:** IrysMind — Stateful AI Research Swarm
+- **Live Demo:** https://irysmind-1080711779427.asia-south1.run.app
+
+### Problem Statement
+
+Conventional AI document summaries often flatten multi-document evidence into a single narrative, dropping exact source provenance and overlooking conflicting figures, dates, or obligations across clauses. IrysMind addresses this by keeping extracted claims, verbatim quote checks, page-level references, and direct contradiction relationships structured and inspectable alongside the executive summary.
 
 IrysMind is a full-stack AI research workspace built on top of the **Stateful Swarms** (`irys-stateful-swarms`) document analysis engine. It lets you upload PDF, DOCX, and XLSX source documents, run structured multi-document research, inspect source provenance and contradictions side by side, browse saved session history, and export printable PDF reports.
 
@@ -135,7 +140,7 @@ Open `http://localhost:5173/` (Vite proxies `/api` and `/health` to `http://127.
 ## Testing & Verification
 
 ```powershell
-# Backend test suite (64 tests, mocked — zero API credits used)
+# Backend test suite (91 tests, mocked — zero API credits used)
 .\.venv\Scripts\python.exe -m pytest backend -q
 
 # Frontend TypeScript check & production build
